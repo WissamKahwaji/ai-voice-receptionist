@@ -53,6 +53,14 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --locked
+      # Plain Postgres lacks the roles every Supabase project has built in.
+      # Create them (no login) so migrations that GRANT to them run unchanged.
+      - name: Create Supabase's built-in roles
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q -c "
+            create role anon nologin;
+            create role authenticated nologin;
+            create role service_role nologin bypassrls;"
       - name: Apply migrations in order
         run: |
           for f in supabase/migrations/*.sql; do
