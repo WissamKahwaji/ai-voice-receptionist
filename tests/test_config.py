@@ -37,3 +37,14 @@ def test_secrets_never_print(monkeypatch: pytest.MonkeyPatch) -> None:
     s = Settings(_env_file=None)
     assert "gsk_super_secret" not in repr(s)
     assert "gsk_super_secret" not in str(s.groq_api_key)
+
+
+def test_blank_values_count_as_unset(tmp_path: Path) -> None:
+    """A fresh copy of .env.example must read as "nothing configured yet"."""
+    env = tmp_path / ".env"
+    env.write_text((ROOT / ".env.example").read_text())
+    s = Settings(_env_file=env)
+    secrets = [n for n, f in Settings.model_fields.items() if "SecretStr" in str(f.annotation)]
+    assert s.missing(*secrets, "livekit_url", "supabase_url") == [
+        n.upper() for n in [*secrets, "livekit_url", "supabase_url"]
+    ]

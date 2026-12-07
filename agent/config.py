@@ -32,6 +32,7 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",  # the shell has many unrelated variables; ignore them
+        env_ignore_empty=True,  # `KEY=` (blank) means "not set yet", not "set to ''"
     )
 
     # --- App -----------------------------------------------------------------
