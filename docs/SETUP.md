@@ -183,7 +183,9 @@ section 10.1.
    - **Region: Central EU (Frankfurt).** The database is called by the agent
      worker in the cloud, not by your Mac, and LiveKit's agent hosting runs in
      `eu-central`. Putting them next to each other saves a network round trip
-     on every tool call (a latency decision, design doc section 6).
+     on every tool call (a latency decision, design doc section 6). If the
+     dashboard doesn't offer Frankfurt, any EU region (e.g. Ireland) is fine:
+     it adds only about 20 ms.
 2. Wait about 2 minutes for the project to start.
 3. **Project URL:** click **Connect** (top bar), or **Settings → Data API**.
    Copy it into `SUPABASE_URL` (`https://<project-ref>.supabase.co`). The
@@ -253,14 +255,14 @@ projects), so it spends no credit. A good result looks like:
 
 ```bash
 supabase login                              # opens the browser once
-supabase init                               # creates supabase/config.toml; answer "N" to the VS Code/IntelliJ questions
+supabase init                               # creates supabase/config.jsonc; answer "N" to the VS Code/IntelliJ questions
 supabase link --project-ref <project-ref>   # from step 4.5; asks for the DB password
 supabase db push                            # applies supabase/migrations/*.sql to the cloud DB
 make seed                                   # validates data/ and loads it
 ```
 
 `supabase init` won't touch the existing `supabase/migrations/` folder.
-Commit the new `supabase/config.toml`.
+Commit the new `supabase/config.jsonc` and `supabase/.gitignore`.
 
 `make seed` prints a data-quality report before it loads anything. Expect
 **300 clinics accepted, 1 rejected item, about 24 flagged**. Read the report:
