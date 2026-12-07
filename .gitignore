@@ -1,0 +1,34 @@
+# --- Secrets: never commit ------------------------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# --- Python ----------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+build/
+dist/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# --- Supabase CLI local state --------------------------------------------------
+supabase/.branches/
+supabase/.temp/
+supabase/.env
+
+# --- LiveKit CLI -----------------------------------------------------------------
+# livekit.toml holds only the project subdomain and agent id: safe to commit.
+
+# --- Editors / OS --------------------------------------------------------------
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json

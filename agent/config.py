@@ -1,0 +1,79 @@
+"""Typed application settings, loaded from environment variables (and `.env` locally).
+
+Why pydantic-settings instead of `os.getenv` scattered around the code:
+  * One place lists every setting the app uses, so `.env.example` can't drift
+    silently: a test checks the two match (tests/test_config.py).
+  * Values are validated and typed at startup ("fail fast"), not at minute 3
+    of a live call when the code first touches a missing key.
+  * Secrets are `SecretStr`: they print as '**********' in logs and tracebacks.
+
+The variable names follow each vendor's own convention (LIVEKIT_URL,
+DEEPGRAM_API_KEY, GROQ_API_KEY, GOOGLE_API_KEY, ...) because the LiveKit
+plugins read those names directly from the environment.
+"""
+
+from __future__ import annotations
+
+from enum import StrEnum
+from functools import lru_cache
+
+from pydantic import AnyHttpUrl, Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Environment(StrEnum):
+    DEV = "dev"
+    CI = "ci"
+    PROD = "prod"
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",  # the shell has many unrelated variables; ignore them
+    )
+
+    # --- App -----------------------------------------------------------------
+    environment: Environment = Environment.DEV
+    log_level: str = "INFO"
+    # Which clinic this worker answers for. Multi-tenant from day one (ADR-012).
+    clinic_external_id: str = "DXB-DC-0001"
+
+    # --- LiveKit Cloud (media + agent hosting) --------------------------------
+    livekit_url: str | None = Field(default=None, description="wss://<project>.livekit.cloud")
+    livekit_api_key: SecretStr | None = None
+    livekit_api_secret: SecretStr | None = None
+
+    # --- Speech: Deepgram (STT Nova-3 / Flux, TTS Aura-2) ---------------------
+    deepgram_api_key: SecretStr | None = None
+
+    # --- LLM: Groq primary, Gemini fallback (ADR-004) -------------------------
+    groq_api_key: SecretStr | None = None
+    groq_model: str = "openai/gpt-oss-20b"
+    google_api_key: SecretStr | None = None  # Gemini (AI Studio) key
+    gemini_model: str = "gemini-3.8-flash"
+
+    # --- Supabase (Postgres + Clinic API) ------------------------------------
+    supabase_url: AnyHttpUrl | None = None
+    supabase_secret_key: SecretStr | None = None  # sb_secret_... server-side only
+    supabase_db_url: SecretStr | None = None  # session pooler string (has the DB password)
+
+    # --- Langfuse (observability, EU region) ---------------------------------
+    langfuse_public_key: SecretStr | None = None
+    langfuse_secret_key: SecretStr | None = None
+    langfuse_base_url: AnyHttpUrl = AnyHttpUrl("https://cloud.langfuse.com")
+
+    def missing(self, *names: str) -> list[str]:
+        """Return the env var names (upper case) among `names` that are unset.
+
+        Each phase asks only for what it needs, so Phase 0 can run before
+        every account exists, and the error names exactly what to fix.
+        """
+        return [n.upper() for n in names if getattr(self, n) in (None, "")]
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Cached accessor, so we parse the environment once per process."""
+    return Settings()

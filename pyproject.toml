@@ -1,0 +1,92 @@
+# Why one pyproject.toml: it is the single source of truth for the project's
+# dependencies AND its tool settings (ruff, mypy, pytest). One file to read,
+# one file to review in a PR.
+[project]
+name = "ai-voice-receptionist"
+version = "0.1.0"
+description = "AI voice receptionist for a Dubai dental clinic (LiveKit Agents, cascaded STT -> LLM -> TTS)."
+readme = "README.md"
+# 3.13 is what we develop and deploy on (.python-version, Dockerfile).
+# Upper bound: the Silero / turn-detector plugins don't support 3.15 yet.
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    # Runtime: the voice agent (pipeline is wired in Phase 2; we pin it now so
+    # the lockfile, Docker image and CI already look like production).
+    "livekit-agents>=1.9,<2",
+    "livekit-plugins-deepgram>=1.9,<2",
+    "livekit-plugins-groq>=1.9,<2",
+    "livekit-plugins-google>=1.9,<2",
+    "livekit-plugins-silero>=1.9,<2",
+    "livekit-plugins-turn-detector>=1.9,<2",
+    "livekit-api>=1.0",
+    # Config + validation
+    "pydantic>=2.10",
+    "pydantic-settings>=2.6",
+    # HTTP client for the Clinic API tools and the key checker
+    "httpx>=0.28",
+    # Postgres driver for migrations/seeding scripts
+    "psycopg[binary]>=3.2",
+]
+
+[dependency-groups]
+# Dev-only tools never ship in the Docker image (uv sync --no-dev).
+dev = [
+    "ruff>=0.15",
+    "mypy>=1.15",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.25",
+    "pre-commit>=4.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["agent", "ingest"]
+
+# ---------------------------------------------------------------- ruff ------
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["data"]   # the dataset scripts have their own history
+force-exclude = true        # respect the exclude even when pre-commit passes file names
+
+[tool.ruff.lint]
+# A curated set, not "ALL": every rule here catches real bugs or real noise.
+select = [
+    "E", "W", "F",   # pycodestyle + pyflakes: the basics
+    "I",             # import sorting (no more merge conflicts on imports)
+    "B",             # bugbear: likely bugs (mutable defaults, etc.)
+    "UP",            # pyupgrade: modern syntax for our Python version
+    "SIM",           # simplifications
+    "S",             # bandit-lite: security smells (hard-coded secrets, eval...)
+    "ASYNC",         # async pitfalls (blocking calls inside async code)
+    "DTZ",           # naive datetimes: deadly in a timezone-heavy booking app
+    "RUF",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]  # assert is the point of tests
+
+# ---------------------------------------------------------------- mypy ------
+[tool.mypy]
+python_version = "3.13"
+strict = true
+plugins = ["pydantic.mypy"]
+files = ["agent", "ingest", "scripts", "tests"]
+
+[[tool.mypy.overrides]]
+# Third-party packages that ship without complete type hints.
+module = ["livekit.*"]
+ignore_missing_imports = true
+
+# -------------------------------------------------------------- pytest ------
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra --strict-markers"
+markers = [
+    "integration: needs real cloud credentials or a database (skipped in CI by default)",
+]

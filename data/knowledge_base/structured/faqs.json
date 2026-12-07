@@ -1,0 +1,203 @@
+{
+  "kb_version": "1.0.0",
+  "last_updated": "2026-12-07",
+  "synthetic": true,
+  "faqs": [
+    {
+      "faq_id": "FAQ-001",
+      "language": "en",
+      "topic": "booking",
+      "question": "How do I book an appointment?",
+      "answer": "You can book by calling +971 4 555 0142, on WhatsApp at +971 50 555 0142, or online at pearlcoastdental.example. I can also book it for you now on this call."
+    },
+    {
+      "faq_id": "FAQ-002",
+      "language": "en",
+      "topic": "hours",
+      "question": "Are you open on Friday?",
+      "answer": "Yes. On Fridays we open from 2 PM to 9 PM, after Friday prayer. Saturday to Thursday we are open from 9 AM to 9 PM."
+    },
+    {
+      "faq_id": "FAQ-003",
+      "language": "en",
+      "topic": "hours",
+      "question": "Are you open on Saturday and Sunday?",
+      "answer": "Yes, we are open Saturday and Sunday from 9 AM to 9 PM."
+    },
+    {
+      "faq_id": "FAQ-004",
+      "language": "en",
+      "topic": "hours",
+      "question": "What are your hours during Ramadan?",
+      "answer": "During Ramadan we are open Saturday to Thursday from 10 AM to 4 PM and again from 8 PM to 11 PM, and Friday from 8 PM to 11 PM."
+    },
+    {
+      "faq_id": "FAQ-005",
+      "language": "en",
+      "topic": "location",
+      "question": "Where are you located?",
+      "answer": "We are at Villa 27, Al Wasl Road, Jumeirah 2, opposite Jumeirah Park Pavilion. There is free parking in front of the villa."
+    },
+    {
+      "faq_id": "FAQ-006",
+      "language": "en",
+      "topic": "insurance",
+      "question": "Do you accept my insurance?",
+      "answer": "We bill directly with Daman, AXA / GIG Gulf, Sukoon, Bupa Global, Cigna, MetLife, NAS, Nextcare and Neuron. Cover depends on your plan, so we check it with your insurer before treatment. Please bring your Emirates ID and insurance card."
+    },
+    {
+      "faq_id": "FAQ-007",
+      "language": "en",
+      "topic": "insurance",
+      "question": "Does insurance cover teeth whitening or veneers?",
+      "answer": "No. Whitening, veneers and other cosmetic treatments are not covered by insurance."
+    },
+    {
+      "faq_id": "FAQ-008",
+      "language": "en",
+      "topic": "pricing",
+      "question": "How much is a check-up and cleaning?",
+      "answer": "A check-up with scaling and polishing is AED 450 if you pay yourself. With insurance, you usually only pay the co-payment."
+    },
+    {
+      "faq_id": "FAQ-009",
+      "language": "en",
+      "topic": "pricing",
+      "question": "How much do dental implants cost?",
+      "answer": "A single implant with its crown is usually between AED 7,500 and 9,800. The exact price is confirmed after a consultation and a 3D scan. A specialist consultation is AED 350."
+    },
+    {
+      "faq_id": "FAQ-010",
+      "language": "en",
+      "topic": "pricing",
+      "question": "How much do braces or clear aligners cost?",
+      "answer": "Metal braces are AED 12,000 to 16,000, ceramic braces AED 15,000 to 19,000, and clear aligners AED 14,000 to 22,000, depending on the case. Instalment plans are available."
+    },
+    {
+      "faq_id": "FAQ-011",
+      "language": "en",
+      "topic": "pricing",
+      "question": "Do you offer payment plans?",
+      "answer": "Yes. For treatments over AED 5,000 we offer 0% instalments over 3, 6 or 12 months with participating UAE bank credit cards."
+    },
+    {
+      "faq_id": "FAQ-012",
+      "language": "en",
+      "topic": "kids",
+      "question": "Do you treat children?",
+      "answer": "Yes. Dr. Maryam Rahimi is our pediatric dentist and sees children from 1 year old. A parent or guardian must come with the child."
+    },
+    {
+      "faq_id": "FAQ-013",
+      "language": "en",
+      "topic": "doctors",
+      "question": "Do you have a female dentist?",
+      "answer": "Yes. Dr. Layla Haddad (general dentist), Dr. Sofia Petrova (cosmetic and prosthodontics) and Dr. Maryam Rahimi (children) are female dentists."
+    },
+    {
+      "faq_id": "FAQ-014",
+      "language": "en",
+      "topic": "doctors",
+      "question": "Do you have an Arabic-speaking dentist?",
+      "answer": "Yes. Dr. Layla Haddad, Dr. Omar Al Suwaidi and Dr. Maryam Rahimi speak Arabic."
+    },
+    {
+      "faq_id": "FAQ-015",
+      "language": "en",
+      "topic": "emergency",
+      "question": "I have severe tooth pain. Can I be seen today?",
+      "answer": "We keep same-day emergency slots. An emergency visit is AED 400. If you have swelling that is spreading to your eye or neck, or trouble breathing or swallowing, please call 998 or go to the nearest emergency department now."
+    },
+    {
+      "faq_id": "FAQ-016",
+      "language": "en",
+      "topic": "policy",
+      "question": "What is your cancellation policy?",
+      "answer": "Please cancel or reschedule at least 24 hours before. Late cancellations and no-shows may be charged AED 150, or AED 300 for long specialist appointments. The first late cancellation each year is waived."
+    },
+    {
+      "faq_id": "FAQ-017",
+      "language": "en",
+      "topic": "payment",
+      "question": "What payment methods do you accept?",
+      "answer": "Cash, debit and credit cards, Apple Pay and Google Pay. Prices exclude 5% VAT where it applies."
+    },
+    {
+      "faq_id": "FAQ-018",
+      "language": "en",
+      "topic": "services",
+      "question": "Do you offer sedation for anxious patients?",
+      "answer": "Yes. IV sedation is available with Dr. Omar Al Suwaidi for surgery and longer treatments. It costs AED 1,500 and needs a pre-assessment and an adult to take you home."
+    },
+    {
+      "faq_id": "FAQ-019",
+      "language": "ar",
+      "topic": "booking",
+      "question": "كيف أحجز موعداً؟",
+      "answer": "يمكنك الحجز بالاتصال على ‎+971 4 555 0142‎ أو عبر واتساب على ‎+971 50 555 0142‎، ويمكنني أيضاً حجز الموعد لك الآن خلال هذه المكالمة."
+    },
+    {
+      "faq_id": "FAQ-020",
+      "language": "ar",
+      "topic": "hours",
+      "question": "هل العيادة مفتوحة يوم الجمعة؟",
+      "answer": "نعم، نفتح يوم الجمعة من الساعة الثانية ظهراً حتى التاسعة مساءً بعد صلاة الجمعة، ومن السبت إلى الخميس من التاسعة صباحاً حتى التاسعة مساءً."
+    },
+    {
+      "faq_id": "FAQ-021",
+      "language": "ar",
+      "topic": "hours",
+      "question": "ما هي ساعات العمل في رمضان؟",
+      "answer": "في رمضان نعمل من السبت إلى الخميس من العاشرة صباحاً حتى الرابعة عصراً، ومن الثامنة مساءً حتى الحادية عشرة ليلاً، ويوم الجمعة من الثامنة حتى الحادية عشرة ليلاً."
+    },
+    {
+      "faq_id": "FAQ-022",
+      "language": "ar",
+      "topic": "location",
+      "question": "أين تقع العيادة؟",
+      "answer": "نحن في فيلا 27، شارع الوصل، جميرا 2، مقابل جميرا بارك بافيليون، ويوجد موقف سيارات مجاني أمام العيادة."
+    },
+    {
+      "faq_id": "FAQ-023",
+      "language": "ar",
+      "topic": "insurance",
+      "question": "هل تقبلون التأمين الصحي؟",
+      "answer": "نعم، نتعامل مباشرة مع ضمان، وأكسا / جي آي جي الخليج، وسكون، وبوبا، وسيغنا، وميتلايف، وناس، ونكست كير، ونيورون. التغطية تعتمد على وثيقتك، لذلك نتحقق منها مع شركة التأمين قبل العلاج. يرجى إحضار الهوية الإماراتية وبطاقة التأمين."
+    },
+    {
+      "faq_id": "FAQ-024",
+      "language": "ar",
+      "topic": "pricing",
+      "question": "كم سعر الفحص والتنظيف؟",
+      "answer": "سعر الفحص مع التنظيف والتلميع 450 درهماً للدفع الشخصي، ومع التأمين تدفع عادةً نسبة المشاركة فقط."
+    },
+    {
+      "faq_id": "FAQ-025",
+      "language": "ar",
+      "topic": "pricing",
+      "question": "كم تكلفة زراعة الأسنان؟",
+      "answer": "تتراوح تكلفة الزرعة الواحدة مع التاج عادةً بين 7,500 و9,800 درهم، ويتم تأكيد السعر النهائي بعد الاستشارة والأشعة ثلاثية الأبعاد."
+    },
+    {
+      "faq_id": "FAQ-026",
+      "language": "ar",
+      "topic": "doctors",
+      "question": "هل يوجد طبيبة أسنان؟",
+      "answer": "نعم، لدينا د. ليلى حداد، ود. صوفيا بيتروفا، ود. مريم رحيمي لطب أسنان الأطفال."
+    },
+    {
+      "faq_id": "FAQ-027",
+      "language": "ar",
+      "topic": "emergency",
+      "question": "عندي ألم شديد في السن، هل يمكنني الحضور اليوم؟",
+      "answer": "نعم، لدينا مواعيد طوارئ في نفس اليوم، وسعر زيارة الطوارئ 400 درهم. إذا كان هناك تورم يمتد إلى العين أو الرقبة أو صعوبة في التنفس أو البلع، يرجى الاتصال بالإسعاف على 998 أو التوجه إلى أقرب قسم طوارئ فوراً."
+    },
+    {
+      "faq_id": "FAQ-028",
+      "language": "ar",
+      "topic": "policy",
+      "question": "ما هي سياسة إلغاء المواعيد؟",
+      "answer": "يرجى الإلغاء أو تغيير الموعد قبل 24 ساعة على الأقل. قد يتم احتساب رسوم 150 درهماً عند الإلغاء المتأخر أو عدم الحضور، و300 درهم لمواعيد الأخصائيين الطويلة."
+    }
+  ]
+}

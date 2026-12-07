@@ -1,0 +1,146 @@
+{
+  "kb_version": "1.0.0",
+  "last_updated": "2026-12-07",
+  "synthetic": true,
+  "doctors": [
+    {
+      "doctor_id": "DR-01",
+      "name": "Dr. Layla Haddad",
+      "title": "Specialist General Dentist (DHA licensed)",
+      "specialty": "General & Family Dentistry",
+      "years_experience": 14,
+      "gender": "female",
+      "languages": [
+        "English",
+        "Arabic",
+        "French"
+      ],
+      "schedule": {
+        "Saturday": "09:00-17:00",
+        "Sunday": "09:00-17:00",
+        "Monday": "13:00-21:00",
+        "Tuesday": "09:00-17:00",
+        "Wednesday": "13:00-21:00"
+      },
+      "bio": "Leads the family dentistry team. Known for gentle care with anxious patients."
+    },
+    {
+      "doctor_id": "DR-02",
+      "name": "Dr. Arjun Menon",
+      "title": "Consultant Orthodontist",
+      "specialty": "Orthodontics (braces and clear aligners)",
+      "years_experience": 18,
+      "gender": "male",
+      "languages": [
+        "English",
+        "Hindi",
+        "Malayalam"
+      ],
+      "schedule": {
+        "Sunday": "13:00-21:00",
+        "Tuesday": "13:00-21:00",
+        "Thursday": "09:00-17:00",
+        "Friday": "14:00-21:00"
+      },
+      "bio": "Certified clear-aligner provider; treats children from age 7 and adults."
+    },
+    {
+      "doctor_id": "DR-03",
+      "name": "Dr. Omar Al Suwaidi",
+      "title": "Specialist Oral Surgeon & Implantologist",
+      "specialty": "Dental Implants & Oral Surgery",
+      "years_experience": 12,
+      "gender": "male",
+      "languages": [
+        "Arabic",
+        "English"
+      ],
+      "schedule": {
+        "Saturday": "13:00-21:00",
+        "Monday": "09:00-17:00",
+        "Wednesday": "09:00-17:00",
+        "Thursday": "13:00-21:00"
+      },
+      "bio": "Performs implants, bone grafts and wisdom tooth surgery, with sedation options."
+    },
+    {
+      "doctor_id": "DR-04",
+      "name": "Dr. Sofia Petrova",
+      "title": "Specialist Prosthodontist",
+      "specialty": "Cosmetic Dentistry, Veneers, Crowns",
+      "years_experience": 11,
+      "gender": "female",
+      "languages": [
+        "English",
+        "Russian"
+      ],
+      "schedule": {
+        "Saturday": "09:00-17:00",
+        "Monday": "09:00-17:00",
+        "Tuesday": "13:00-21:00",
+        "Thursday": "13:00-21:00"
+      },
+      "bio": "Designs smile makeovers using digital smile design and same-day scanning."
+    },
+    {
+      "doctor_id": "DR-05",
+      "name": "Dr. Maryam Rahimi",
+      "title": "Specialist Pediatric Dentist",
+      "specialty": "Pediatric Dentistry",
+      "years_experience": 9,
+      "gender": "female",
+      "languages": [
+        "English",
+        "Persian",
+        "Arabic"
+      ],
+      "schedule": {
+        "Sunday": "09:00-17:00",
+        "Monday": "13:00-21:00",
+        "Wednesday": "09:00-17:00",
+        "Thursday": "13:00-21:00",
+        "Saturday": "09:00-13:00"
+      },
+      "bio": "Sees children from 1 year old to 15. After-school slots from 15:00 are popular, book early."
+    },
+    {
+      "doctor_id": "DR-06",
+      "name": "Dr. Daniel Okafor",
+      "title": "Specialist Endodontist",
+      "specialty": "Root Canal Treatment",
+      "years_experience": 13,
+      "gender": "male",
+      "languages": [
+        "English"
+      ],
+      "schedule": {
+        "Sunday": "09:00-17:00",
+        "Tuesday": "09:00-17:00",
+        "Wednesday": "13:00-21:00",
+        "Friday": "14:00-21:00"
+      },
+      "bio": "Microscope-assisted root canal treatment and re-treatment of failed root canals."
+    },
+    {
+      "doctor_id": "HY-01",
+      "name": "Grace Santos",
+      "title": "Dental Hygienist (DHA licensed)",
+      "specialty": "Cleaning, scaling & polishing, gum care",
+      "years_experience": 8,
+      "gender": "female",
+      "languages": [
+        "English",
+        "Tagalog"
+      ],
+      "schedule": {
+        "Saturday": "09:00-17:00",
+        "Sunday": "09:00-17:00",
+        "Monday": "09:00-17:00",
+        "Tuesday": "13:00-21:00",
+        "Wednesday": "13:00-21:00",
+        "Thursday": "09:00-17:00"
+      },
+      "bio": "Runs hygiene appointments and teaches home-care routines."
+    }
+  ]
+}

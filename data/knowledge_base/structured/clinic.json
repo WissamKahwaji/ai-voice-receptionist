@@ -1,0 +1,100 @@
+{
+  "kb_version": "1.0.0",
+  "last_updated": "2026-12-07",
+  "synthetic": true,
+  "clinic": {
+    "clinic_id": "DXB-DC-0001",
+    "name": "Pearl Coast Dental Clinic",
+    "name_ar": "عيادة بيرل كوست لطب الأسنان",
+    "tagline": "Family, cosmetic and specialist dentistry in Jumeirah",
+    "type": "Multi-specialty Dental",
+    "dha_facility_license": "DHA-F-4821736",
+    "year_opened": 2016,
+    "address": {
+      "line1": "Villa 27, Al Wasl Road",
+      "area": "Jumeirah 2",
+      "city": "Dubai",
+      "country": "United Arab Emirates",
+      "landmark": "Opposite Jumeirah Park Pavilion, next to the Al Wasl Road petrol station",
+      "latitude": 25.20871,
+      "longitude": 55.25402
+    },
+    "contact": {
+      "phone": "+971 4 555 0142",
+      "whatsapp": "+971 50 555 0142",
+      "emergency_after_hours": "+971 50 555 0199",
+      "email": "hello@pearlcoastdental.example",
+      "website": "https://pearlcoastdental.example"
+    },
+    "getting_here": {
+      "parking": "Free private parking for 12 cars in front of the villa, plus paid RTA street parking on Al Wasl Road (zone 365C).",
+      "metro": "Nearest metro: Business Bay station (Red Line), about 10 minutes by taxi.",
+      "taxi": "Ask the driver for 'Al Wasl Road, opposite Jumeirah Park Pavilion'.",
+      "accessibility": "Step-free entrance, wheelchair-accessible treatment room on the ground floor, accessible restroom."
+    },
+    "languages_spoken": [
+      "English",
+      "Arabic",
+      "Hindi",
+      "Malayalam",
+      "Russian",
+      "French",
+      "Persian",
+      "Tagalog"
+    ],
+    "dental_chairs": 8,
+    "facilities": [
+      "Digital X-ray and OPG",
+      "3D CBCT scanner",
+      "Intraoral scanner (no messy impressions)",
+      "In-house sterilisation unit",
+      "Kids play corner",
+      "Prayer room",
+      "Free Wi-Fi"
+    ]
+  },
+  "hours": {
+    "timezone": "Asia/Dubai (GMT+4)",
+    "regular": {
+      "Saturday": "09:00-21:00",
+      "Sunday": "09:00-21:00",
+      "Monday": "09:00-21:00",
+      "Tuesday": "09:00-21:00",
+      "Wednesday": "09:00-21:00",
+      "Thursday": "09:00-21:00",
+      "Friday": "14:00-21:00"
+    },
+    "notes": [
+      "Friday opens at 14:00, after Jumu'ah (Friday) prayer.",
+      "Last appointment is booked 30 minutes before closing.",
+      "The phone line opens 30 minutes before the clinic and closes at clinic closing time."
+    ],
+    "ramadan": {
+      "Saturday-Thursday": "10:00-16:00 and 20:00-23:00",
+      "Friday": "20:00-23:00",
+      "notes": "Ramadan dates follow the official UAE moon-sighting announcement. Hours are confirmed on our website and WhatsApp at the start of Ramadan."
+    },
+    "public_holidays": [
+      {
+        "holiday": "Eid al-Fitr",
+        "hours": "Closed on day 1 and day 2; 14:00-21:00 from day 3. Emergency line stays on."
+      },
+      {
+        "holiday": "Eid al-Adha",
+        "hours": "Closed on day 1 and day 2; 14:00-21:00 from day 3. Emergency line stays on."
+      },
+      {
+        "holiday": "UAE National Day (2-3 December)",
+        "hours": "10:00-16:00"
+      },
+      {
+        "holiday": "New Year's Day (1 January)",
+        "hours": "14:00-21:00"
+      },
+      {
+        "holiday": "Islamic New Year / Prophet's Birthday",
+        "hours": "10:00-18:00"
+      }
+    ]
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "kb_version": "1.0.0",
+  "last_updated": "2026-12-07",
+  "synthetic": true,
+  "direct_billing": [
+    "Daman",
+    "AXA / GIG Gulf",
+    "Sukoon (Oman Insurance)",
+    "Bupa Global",
+    "Cigna",
+    "MetLife",
+    "NAS",
+    "Nextcare",
+    "Neuron"
+  ],
+  "not_accepted_for_direct_billing": [
+    "Dubai Health Insurance (Saada) basic plans",
+    "Mednet",
+    "Now Health",
+    "Aetna International",
+    "Allianz Care"
+  ],
+  "notes": [
+    "Bring your Emirates ID and insurance card to every visit. We verify cover before treatment.",
+    "Dental cover depends on your plan, not on the insurer. Many basic Dubai plans (Essential Benefits Plan) do not include routine dental.",
+    "Treatments other than consultations and check-ups usually need pre-approval from the insurer. We submit the request for you; approval usually takes 1 to 3 working days.",
+    "Co-payment (usually 10-20%) is paid at the clinic on the day.",
+    "If we are not in your network, we can give you an itemised invoice and medical report so you can claim a reimbursement from your insurer.",
+    "Cosmetic treatments (whitening, veneers, bonding, aligners for cosmetic reasons) are not covered by insurance."
+  ]
+}

@@ -1,0 +1,80 @@
+{
+  "kb_version": "1.0.0",
+  "last_updated": "2026-12-07",
+  "synthetic": true,
+  "policies": [
+    {
+      "policy_id": "POL-BOOK",
+      "title": "Booking appointments",
+      "text": "Appointments can be booked by phone, WhatsApp or online. New patients should arrive 15 minutes early to complete registration. We need the patient's full name, mobile number, date of birth, Emirates ID or passport number, and insurance details if they want to use insurance. Children under 18 must attend with a parent or legal guardian."
+    },
+    {
+      "policy_id": "POL-CANCEL",
+      "title": "Cancellation and rescheduling",
+      "text": "Please cancel or reschedule at least 24 hours before the appointment. Late cancellations (less than 24 hours) and no-shows for regular appointments may be charged AED 150. For long specialist or surgical appointments (60 minutes or more) the late-cancellation fee is AED 300. The first late cancellation is waived once per year. Reminders are sent by SMS and WhatsApp 48 hours and 3 hours before each appointment."
+    },
+    {
+      "policy_id": "POL-LATE",
+      "title": "Arriving late",
+      "text": "If a patient arrives more than 15 minutes late, we will try to still see them, but the treatment may be shortened or the appointment rescheduled to the next free slot."
+    },
+    {
+      "policy_id": "POL-PAY",
+      "title": "Payment",
+      "text": "We accept cash (AED), all major debit and credit cards, Apple Pay and Google Pay. Payment is due on the day of treatment. Prices are in UAE dirhams (AED) and exclude 5% VAT, which is added where it applies (for example to cosmetic treatments). For treatments over AED 5,000, 0% instalment plans of 3, 6 or 12 months are available with participating UAE bank credit cards. A deposit of 30% is required to book implant, veneer and orthodontic treatments."
+    },
+    {
+      "policy_id": "POL-QUOTE",
+      "title": "Price quotes",
+      "text": "Prices on the price list are ranges. The exact price is confirmed in writing after the dentist examines the patient. The receptionist can give the price range but cannot promise a final price over the phone."
+    },
+    {
+      "policy_id": "POL-EMERG",
+      "title": "Dental emergencies",
+      "text": "During opening hours we keep same-day emergency slots for severe pain, swelling, a knocked-out tooth, a broken tooth or bleeding after treatment. Outside opening hours, patients of the clinic can call the on-call dentist on +971 50 555 0199. If there is difficulty breathing or swallowing, swelling spreading to the eye or neck, a high fever with facial swelling, uncontrolled bleeding, or a serious face or jaw injury, call 998 for an ambulance or go to the nearest hospital emergency department immediately."
+    },
+    {
+      "policy_id": "POL-KNOCKED",
+      "title": "Knocked-out adult tooth (first aid)",
+      "text": "Pick the tooth up by the crown, not the root. If it is dirty, rinse it briefly with milk or saline, do not scrub it. If possible, put it back in the socket and bite on a clean cloth; otherwise keep it in milk. Come to the clinic or an emergency department within 30 to 60 minutes."
+    },
+    {
+      "policy_id": "POL-PRIVACY",
+      "title": "Privacy and medical records",
+      "text": "Patient information is kept confidential under UAE health data laws and DHA rules. We only discuss appointment or treatment details with the patient, or with a parent or guardian for children. Calls may be recorded for quality and training. Medical records and X-rays can be requested in writing and are released within 5 working days."
+    },
+    {
+      "policy_id": "POL-MINORS",
+      "title": "Children and consent",
+      "text": "Patients under 18 need a parent or legal guardian present to give consent for treatment. Dr. Maryam Rahimi sees children from 1 year old. Orthodontic assessments are recommended from age 7."
+    },
+    {
+      "policy_id": "POL-COMPLAINT",
+      "title": "Feedback and complaints",
+      "text": "We welcome feedback by email to hello@pearlcoastdental.example or by asking for the clinic manager. Complaints are acknowledged within 2 working days. Patients may also contact the Dubai Health Authority if they are not satisfied with our response."
+    },
+    {
+      "policy_id": "POL-RECEPTIONIST",
+      "title": "What the AI receptionist can and cannot do",
+      "text": "The AI receptionist can answer questions about the clinic, check availability, book, reschedule and cancel appointments, and explain prices and policies. It cannot diagnose, give medical advice, prescribe medication or confirm insurance cover decisions. It transfers the call to a human receptionist when the caller asks for a person, when the caller is upset, for billing disputes, or for any clinical question. For an emergency it gives the emergency guidance immediately."
+    }
+  ],
+  "aftercare": [
+    {
+      "topic": "After a tooth extraction",
+      "text": "Bite on the gauze for 30 to 45 minutes. Do not rinse, spit forcefully, smoke or drink through a straw for 24 hours. Eat soft, cool food. Mild pain and swelling for 2 to 3 days is normal. Call us if bleeding does not stop, pain gets worse after day 3, or you have a fever."
+    },
+    {
+      "topic": "After a filling",
+      "text": "Wait until the numbness wears off (about 2 hours) before eating, so you do not bite your cheek. Some sensitivity to cold for a few days is normal."
+    },
+    {
+      "topic": "After teeth whitening",
+      "text": "For 48 hours avoid coffee, tea, red sauces, curry, cola and smoking. Some sensitivity for 1 to 2 days is normal."
+    },
+    {
+      "topic": "After implant surgery",
+      "text": "Use ice packs for the first day, sleep with your head raised, take medication as prescribed, and do not smoke. Stitches are reviewed after 7 to 10 days."
+    }
+  ]
+}

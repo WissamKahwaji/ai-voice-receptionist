@@ -1,0 +1,452 @@
+{
+  "kb_version": "1.0.0",
+  "last_updated": "2026-12-07",
+  "synthetic": true,
+  "currency": "AED",
+  "vat_note": "Prices exclude 5% VAT where applicable.",
+  "services": [
+    {
+      "category": "Diagnostics",
+      "service_id": "SV-001",
+      "name": "New patient consultation & exam",
+      "name_ar": "استشارة وفحص للمريض الجديد",
+      "price_aed_from": 250,
+      "price_aed_to": 250,
+      "price_unit": "per visit",
+      "duration_min": 30,
+      "visits": "1",
+      "provider_ids": [
+        "DR-01"
+      ],
+      "bookable_directly": true,
+      "insurance_note": "Usually covered by insurance (co-pay may apply).",
+      "description": "Full oral exam, treatment plan and cost estimate. Includes 2 bitewing X-rays."
+    },
+    {
+      "category": "Diagnostics",
+      "service_id": "SV-002",
+      "name": "Specialist consultation",
+      "name_ar": "استشارة أخصائي",
+      "price_aed_from": 350,
+      "price_aed_to": 350,
+      "price_unit": "per visit",
+      "duration_min": 30,
+      "visits": "1",
+      "provider_ids": [
+        "DR-02",
+        "DR-03",
+        "DR-04",
+        "DR-06"
+      ],
+      "bookable_directly": true,
+      "insurance_note": "Some plans need a referral or pre-approval.",
+      "description": "Consultation with an orthodontist, surgeon, prosthodontist or endodontist."
+    },
+    {
+      "category": "Diagnostics",
+      "service_id": "SV-003",
+      "name": "Panoramic X-ray (OPG)",
+      "name_ar": "أشعة بانورامية",
+      "price_aed_from": 250,
+      "price_aed_to": 250,
+      "price_unit": "per scan",
+      "duration_min": 10,
+      "visits": "1",
+      "provider_ids": [
+        "DR-01",
+        "DR-02",
+        "DR-03",
+        "DR-04",
+        "DR-05",
+        "DR-06"
+      ],
+      "bookable_directly": false,
+      "insurance_note": "Usually covered when clinically needed.",
+      "description": "Full-mouth X-ray. Booked as part of a consultation."
+    },
+    {
+      "category": "Diagnostics",
+      "service_id": "SV-004",
+      "name": "3D CBCT scan",
+      "name_ar": "أشعة مقطعية ثلاثية الأبعاد",
+      "price_aed_from": 750,
+      "price_aed_to": 950,
+      "price_unit": "per scan",
+      "duration_min": 15,
+      "visits": "1",
+      "provider_ids": [
+        "DR-03",
+        "DR-06"
+      ],
+      "bookable_directly": false,
+      "insurance_note": "Needs pre-approval.",
+      "description": "3D scan used for implant planning and complex root canals."
+    },
+    {
+      "category": "Preventive",
+      "service_id": "SV-010",
+      "name": "Check-up, scaling & polishing",
+      "name_ar": "فحص وتنظيف وتلميع",
+      "price_aed_from": 450,
+      "price_aed_to": 450,
+      "price_unit": "per visit",
+      "duration_min": 45,
+      "visits": "1",
+      "provider_ids": [
+        "HY-01",
+        "DR-01"
+      ],
+      "bookable_directly": true,
+      "insurance_note": "Covered once or twice a year on most plans.",
+      "description": "Routine check-up with the dentist plus professional cleaning by the hygienist."
+    },
+    {
+      "category": "Preventive",
+      "service_id": "SV-011",
+      "name": "Deep cleaning (per quadrant)",
+      "name_ar": "تنظيف عميق (لكل ربع)",
+      "price_aed_from": 600,
+      "price_aed_to": 600,
+      "price_unit": "per quadrant",
+      "duration_min": 60,
+      "visits": "1-4",
+      "provider_ids": [
+        "HY-01"
+      ],
+      "bookable_directly": false,
+      "insurance_note": "Needs pre-approval on most plans.",
+      "description": "Root planing for gum disease. Requires a prior exam."
+    },
+    {
+      "category": "Preventive",
+      "service_id": "SV-012",
+      "name": "Night guard",
+      "name_ar": "واقي الأسنان الليلي",
+      "price_aed_from": 1500,
+      "price_aed_to": 1800,
+      "price_unit": "per appliance",
+      "duration_min": 30,
+      "visits": "2",
+      "provider_ids": [
+        "DR-01",
+        "DR-04"
+      ],
+      "bookable_directly": false,
+      "insurance_note": "Rarely covered.",
+      "description": "Custom guard for teeth grinding (bruxism)."
+    },
+    {
+      "category": "Restorative",
+      "service_id": "SV-020",
+      "name": "Tooth-coloured filling",
+      "name_ar": "حشوة بلون الأسنان",
+      "price_aed_from": 400,
+      "price_aed_to": 850,
+      "price_unit": "per tooth",
+      "duration_min": 45,
+      "visits": "1",
+      "provider_ids": [
+        "DR-01",
+        "DR-04"
+      ],
+      "bookable_directly": false,
+      "insurance_note": "Usually covered (co-pay may apply).",
+      "description": "Composite filling; price depends on size."
+    },
+    {
+      "category": "Restorative",
+      "service_id": "SV-021",
+      "name": "Root canal treatment",
+      "name_ar": "علاج عصب الأسنان",
+      "price_aed_from": 2200,
+      "price_aed_to": 4200,
+      "price_unit": "per tooth",
+      "duration_min": 90,
+      "visits": "1-2",
+      "provider_ids": [
+        "DR-06"
+      ],
+      "bookable_directly": false,
+      "insurance_note": "Usually covered with pre-approval.",
+      "description": "Front teeth are at the lower end of the range, molars at the upper end. Crown is separate."
+    },
+    {
+      "category": "Restorative",
+      "service_id": "SV-022",
+      "name": "Zirconia crown",
+      "name_ar": "تاج زركونيا",
+      "price_aed_from": 2800,
+      "price_aed_to": 3800,
+      "price_unit": "per tooth",
+      "duration_min": 60,
+      "visits": "2",
+      "provider_ids": [
+        "DR-04",
+        "DR-01"
+      ],
+      "bookable_directly": false,
+      "insurance_note": "Partially covered on some plans with pre-approval.",
+      "description": "Scanned digitally; fitted on the second visit about 7 days later."
+    },
+    {
+      "category": "Restorative",
+      "service_id": "SV-023",
+      "name": "Simple extraction",
+      "name_ar": "خلع بسيط",
+      "price_aed_from": 450,
+      "price_aed_to": 700,
+      "price_unit": "per tooth",
+      "duration_min": 30,
+      "visits": "1",
+      "provider_ids": [
+        "DR-01",
+        "DR-03"
+      ],
+      "bookable_directly": false,
+      "insurance_note": "Usually covered.",
+      "description": "Removal of a visible tooth under local anaesthetic."
+    },
+    {
+      "category": "Surgical",
+      "service_id": "SV-030",
+      "name": "Wisdom tooth surgical removal",
+      "name_ar": "خلع ضرس العقل جراحياً",
+      "price_aed_from": 1800,
+      "price_aed_to": 3200,
+      "price_unit": "per tooth",
+      "duration_min": 60,
+      "visits": "1",
+      "provider_ids": [
+        "DR-03"
+      ],
+      "bookable_directly": false,
+      "insurance_note": "Covered with pre-approval when clinically needed.",
+      "description": "Price depends on how impacted the tooth is. Sedation available at extra cost."
+    },
+    {
+      "category": "Surgical",
+      "service_id": "SV-031",
+      "name": "Dental implant (implant + crown)",
+      "name_ar": "زراعة الأسنان (زرعة وتاج)",
+      "price_aed_from": 7500,
+      "price_aed_to": 9800,
+      "price_unit": "per tooth",
+      "duration_min": 90,
+      "visits": "3-4 over 3-6 months",
+      "provider_ids": [
+        "DR-03",
+        "DR-04"
+      ],
+      "bookable_directly": false,
+      "insurance_note": "Rarely covered; some premium plans contribute.",
+      "description": "Titanium implant, abutment and crown. Bone graft, if needed, is extra (AED 2,500-4,000)."
+    },
+    {
+      "category": "Surgical",
+      "service_id": "SV-032",
+      "name": "IV sedation",
+      "name_ar": "التخدير الوريدي",
+      "price_aed_from": 1500,
+      "price_aed_to": 1500,
+      "price_unit": "per session",
+      "duration_min": 0,
+      "visits": "1",
+      "provider_ids": [
+        "DR-03"
+      ],
+      "bookable_directly": false,
+      "insurance_note": "Not covered.",
+      "description": "For anxious patients and longer surgery. Requires a pre-assessment and an adult escort home."
+    },
+    {
+      "category": "Orthodontics",
+      "service_id": "SV-040",
+      "name": "Metal braces (full treatment)",
+      "name_ar": "تقويم معدني (علاج كامل)",
+      "price_aed_from": 12000,
+      "price_aed_to": 16000,
+      "price_unit": "per treatment",
+      "duration_min": 60,
+      "visits": "monthly, 12-24 months",
+      "provider_ids": [
+        "DR-02"
+      ],
+      "bookable_directly": false,
+      "insurance_note": "Usually not covered for adults; some plans cover children.",
+      "description": "Includes adjustments and the first set of retainers."
+    },
+    {
+      "category": "Orthodontics",
+      "service_id": "SV-041",
+      "name": "Ceramic braces (full treatment)",
+      "name_ar": "تقويم خزفي (علاج كامل)",
+      "price_aed_from": 15000,
+      "price_aed_to": 19000,
+      "price_unit": "per treatment",
+      "duration_min": 60,
+      "visits": "monthly, 12-24 months",
+      "provider_ids": [
+        "DR-02"
+      ],
+      "bookable_directly": false,
+      "insurance_note": "Usually not covered.",
+      "description": "Tooth-coloured brackets."
+    },
+    {
+      "category": "Orthodontics",
+      "service_id": "SV-042",
+      "name": "Clear aligners (full treatment)",
+      "name_ar": "التقويم الشفاف (علاج كامل)",
+      "price_aed_from": 14000,
+      "price_aed_to": 22000,
+      "price_unit": "per treatment",
+      "duration_min": 45,
+      "visits": "every 6-8 weeks, 6-18 months",
+      "provider_ids": [
+        "DR-02"
+      ],
+      "bookable_directly": false,
+      "insurance_note": "Not covered.",
+      "description": "Price depends on case complexity. 3D simulation shown at the consultation."
+    },
+    {
+      "category": "Orthodontics",
+      "service_id": "SV-043",
+      "name": "Retainers (pair)",
+      "name_ar": "مثبتات التقويم (زوج)",
+      "price_aed_from": 1200,
+      "price_aed_to": 1200,
+      "price_unit": "per pair",
+      "duration_min": 30,
+      "visits": "1",
+      "provider_ids": [
+        "DR-02"
+      ],
+      "bookable_directly": false,
+      "insurance_note": "Not covered.",
+      "description": "Clear removable retainers."
+    },
+    {
+      "category": "Cosmetic",
+      "service_id": "SV-050",
+      "name": "In-clinic teeth whitening",
+      "name_ar": "تبييض الأسنان في العيادة",
+      "price_aed_from": 1800,
+      "price_aed_to": 1800,
+      "price_unit": "per session",
+      "duration_min": 90,
+      "visits": "1",
+      "provider_ids": [
+        "DR-04",
+        "DR-01"
+      ],
+      "bookable_directly": true,
+      "insurance_note": "Not covered (cosmetic).",
+      "description": "Includes a take-home touch-up kit. Requires a check-up within the last 6 months."
+    },
+    {
+      "category": "Cosmetic",
+      "service_id": "SV-051",
+      "name": "Porcelain veneer",
+      "name_ar": "قشرة البورسلين",
+      "price_aed_from": 2500,
+      "price_aed_to": 3500,
+      "price_unit": "per tooth",
+      "duration_min": 90,
+      "visits": "2-3",
+      "provider_ids": [
+        "DR-04"
+      ],
+      "bookable_directly": false,
+      "insurance_note": "Not covered (cosmetic).",
+      "description": "Digital smile design preview before any tooth preparation."
+    },
+    {
+      "category": "Cosmetic",
+      "service_id": "SV-052",
+      "name": "Composite bonding",
+      "name_ar": "الترميم التجميلي بالكومبوزيت",
+      "price_aed_from": 900,
+      "price_aed_to": 1400,
+      "price_unit": "per tooth",
+      "duration_min": 60,
+      "visits": "1",
+      "provider_ids": [
+        "DR-04"
+      ],
+      "bookable_directly": false,
+      "insurance_note": "Not covered (cosmetic).",
+      "description": "Repairs chips and small gaps in a single visit."
+    },
+    {
+      "category": "Pediatric",
+      "service_id": "SV-060",
+      "name": "Kids check-up & cleaning",
+      "name_ar": "فحص وتنظيف الأطفال",
+      "price_aed_from": 300,
+      "price_aed_to": 300,
+      "price_unit": "per visit",
+      "duration_min": 30,
+      "visits": "1",
+      "provider_ids": [
+        "DR-05"
+      ],
+      "bookable_directly": true,
+      "insurance_note": "Usually covered.",
+      "description": "Friendly first visit for children; includes a fluoride varnish."
+    },
+    {
+      "category": "Pediatric",
+      "service_id": "SV-061",
+      "name": "Fissure sealant",
+      "name_ar": "سد الشقوق",
+      "price_aed_from": 200,
+      "price_aed_to": 200,
+      "price_unit": "per tooth",
+      "duration_min": 15,
+      "visits": "1",
+      "provider_ids": [
+        "DR-05"
+      ],
+      "bookable_directly": false,
+      "insurance_note": "Often covered for children.",
+      "description": "Protective coating on back teeth."
+    },
+    {
+      "category": "Pediatric",
+      "service_id": "SV-062",
+      "name": "Baby tooth filling",
+      "name_ar": "حشوة للأسنان اللبنية",
+      "price_aed_from": 350,
+      "price_aed_to": 600,
+      "price_unit": "per tooth",
+      "duration_min": 30,
+      "visits": "1",
+      "provider_ids": [
+        "DR-05"
+      ],
+      "bookable_directly": false,
+      "insurance_note": "Usually covered.",
+      "description": "Tooth-coloured filling for children."
+    },
+    {
+      "category": "Emergency",
+      "service_id": "SV-070",
+      "name": "Emergency dental visit",
+      "name_ar": "زيارة طوارئ أسنان",
+      "price_aed_from": 400,
+      "price_aed_to": 400,
+      "price_unit": "per visit",
+      "duration_min": 30,
+      "visits": "1",
+      "provider_ids": [
+        "DR-01",
+        "DR-03",
+        "DR-06"
+      ],
+      "bookable_directly": true,
+      "insurance_note": "Usually covered.",
+      "description": "Same-day pain relief appointment. Treatment beyond pain relief is charged separately."
+    }
+  ]
+}

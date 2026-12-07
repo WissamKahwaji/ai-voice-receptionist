@@ -1,0 +1,83 @@
+{
+  "kb_version": "1.0.0",
+  "last_updated": "2026-12-07",
+  "synthetic": true,
+  "conversations": [
+    {
+      "id": "CONV-01",
+      "intent": "book_appointment",
+      "language": "en",
+      "turns": [
+        {
+          "role": "caller",
+          "text": "Hi, I'd like to book a cleaning for next Tuesday afternoon."
+        },
+        {
+          "role": "agent",
+          "text": "Of course. Are you an existing patient with us, and will you be using insurance?"
+        },
+        {
+          "role": "caller",
+          "text": "Yes, I'm a patient. I have Daman."
+        },
+        {
+          "role": "agent",
+          "text": "Thank you. Our hygienist Grace Santos has Tuesday slots at 2:00 PM and 4:30 PM. Which suits you better?"
+        },
+        {
+          "role": "caller",
+          "text": "4:30 please."
+        },
+        {
+          "role": "agent",
+          "text": "Done. You're booked for a check-up and cleaning on Tuesday at 4:30 PM with Grace Santos. Please bring your Emirates ID and Daman card. You'll get a WhatsApp confirmation shortly."
+        }
+      ]
+    },
+    {
+      "id": "CONV-02",
+      "intent": "emergency_triage",
+      "language": "en",
+      "turns": [
+        {
+          "role": "caller",
+          "text": "My face is really swollen on one side and it's hard to swallow."
+        },
+        {
+          "role": "agent",
+          "text": "I'm sorry you're dealing with that. Swelling with difficulty swallowing can be serious. Please call 998 or go to the nearest hospital emergency department now. Would you like me to stay on the line while you arrange that?"
+        }
+      ]
+    },
+    {
+      "id": "CONV-03",
+      "intent": "price_question",
+      "language": "ar",
+      "turns": [
+        {
+          "role": "caller",
+          "text": "السلام عليكم، كم سعر تبييض الأسنان؟"
+        },
+        {
+          "role": "agent",
+          "text": "وعليكم السلام. سعر تبييض الأسنان في العيادة 1,800 درهم بالإضافة إلى ضريبة القيمة المضافة، ويشمل مجموعة للاستخدام المنزلي. هل تريد أن أحجز لك موعداً؟"
+        }
+      ]
+    },
+    {
+      "id": "CONV-04",
+      "intent": "handoff_to_human",
+      "language": "en",
+      "turns": [
+        {
+          "role": "caller",
+          "text": "I was charged twice for my last visit and I want to speak to someone."
+        },
+        {
+          "role": "agent",
+          "text": "I understand, and I'm sorry about that. Billing issues are handled by our front-desk team, so I'm transferring you to a colleague now."
+        }
+      ]
+    }
+  ]
+}

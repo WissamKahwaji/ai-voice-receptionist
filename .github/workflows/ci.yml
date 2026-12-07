@@ -1,0 +1,76 @@
+# Continuous integration: every push and pull request must pass these.
+# No secrets are needed: CI uses a throwaway Postgres, never your cloud accounts.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A new push cancels the previous run on the same branch: saves free minutes.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read   # least privilege: CI can read the code and nothing else
+
+jobs:
+  checks:
+    name: Lint, types, tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+      - run: uv sync --locked          # --locked: fail if uv.lock is out of date
+      - run: uv run ruff format --check .
+      - run: uv run ruff check .
+      - run: uv run mypy
+      - run: uv run pytest
+      - name: Validate dataset (no database)
+        run: uv run python -m ingest.seed --dry-run --quiet
+
+  database:
+    name: Migrate + seed a real Postgres
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17   # Postgres + pgvector, like Supabase
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      SUPABASE_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - name: Apply migrations in order
+        run: |
+          for f in supabase/migrations/*.sql; do
+            echo "-> $f"
+            psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q -f "$f"
+          done
+      - name: Seed (twice, to prove the loader is idempotent)
+        run: |
+          uv run python -m ingest.seed --quiet
+          uv run python -m ingest.seed --quiet
+          test "$(psql "$SUPABASE_DB_URL" -Atc 'select count(*) from clinics')" = "300"
+
+  docker:
+    name: Build agent image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t receptionist-agent:ci .
+      - name: Image starts and the CLI loads
+        run: docker run --rm receptionist-agent:ci python -m agent.main --help
