@@ -24,3 +24,4 @@ Rules:
 | [011](011-webrtc-first-phone-second.md) | WebRTC first, phone second |
 | [012](012-multi-tenant-clinic-id-from-day-one.md) | Multi-tenant (`clinic_id`) from day one |
 | [013](013-repo-tooling-and-layout.md) | Repo tooling and layout (uv, ruff, mypy, pytest, Supabase CLI conventions) |
+| [014](014-clinic-api-as-postgres-functions.md) | Clinic API as Postgres functions, called over Supabase's Data API |
