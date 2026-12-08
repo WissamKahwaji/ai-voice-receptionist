@@ -67,7 +67,9 @@ select = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]  # assert is the point of tests
+# In tests: assert is the point; fake tokens like "tok" are not secrets; and
+# random test data needs no cryptographic randomness.
+"tests/**" = ["S101", "S105", "S106", "S311"]
 
 # ---------------------------------------------------------------- mypy ------
 [tool.mypy]
@@ -75,6 +77,13 @@ python_version = "3.13"
 strict = true
 plugins = ["pydantic.mypy"]
 files = ["agent", "ingest", "scripts", "tests"]
+
+[[tool.mypy.overrides]]
+# These tests pass a small duck-typed stand-in for LiveKit's RunContext to the
+# tools (userdata + session history is all the tools read). It is not a
+# RunContext subclass, on purpose: building a real one needs a live session.
+module = ["tests.test_receptionist_tools"]
+disable_error_code = ["arg-type"]
 
 [[tool.mypy.overrides]]
 # Third-party packages that ship without complete type hints.
@@ -86,7 +95,13 @@ ignore_missing_imports = true
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-addopts = "-ra --strict-markers"
+# Plain `pytest` runs only the fast, offline tests. The slow kinds are opt-in by
+# marker (a later -m on the command line replaces this one):
+#   make test-db     -> pytest -m db     (needs a throwaway Postgres)
+#   make test-agent  -> pytest -m llm    (needs a Groq key; uses free-tier quota)
+addopts = "-ra --strict-markers -m 'not db and not llm'"
 markers = [
     "integration: needs real cloud credentials or a database (skipped in CI by default)",
+    "db: Clinic API tests against a real, throwaway Postgres (TEST_DATABASE_URL)",
+    "llm: agent behaviour tests that call a real LLM (slow, uses API quota)",
 ]

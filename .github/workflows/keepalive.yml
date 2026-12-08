@@ -23,6 +23,9 @@ jobs:
           if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_PUBLISHABLE_KEY" ]; then
             echo "Secrets not set yet; skipping."; exit 0
           fi
-          # RLS denies the publishable key every row, so this returns [] but still counts as activity.
-          curl -fsS "$SUPABASE_URL/rest/v1/clinics?select=id&limit=1" \
-            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" -o /dev/null -w "HTTP %{http_code}\n"
+          # anon (the publishable key) has no table access at all, so we call the one
+          # function it may execute: public.keepalive(), which returns "ok". It still
+          # goes through the API and the database, which is what counts as activity.
+          curl -fsS -X POST "$SUPABASE_URL/rest/v1/rpc/keepalive" \
+            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" -H "Content-Type: application/json" \
+            -d '{}' -w "\nHTTP %{http_code}\n"

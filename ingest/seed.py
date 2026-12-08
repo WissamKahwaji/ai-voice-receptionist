@@ -7,7 +7,8 @@ What gets loaded:
   * all 300 clinics from data/raw/ (operational columns -> clinics, clinic_hours,
     clinic_insurers; analytics columns -> clinic_metrics_monthly)
   * the flagship clinic's details from data/knowledge_base/structured/
-    (services + prices, dentists, schedules, who performs what)
+    (services + prices, dentists, schedules, who performs what) and its exact
+    facts per topic (location, payment, policies...) -> clinic_facts
 KB chunks are *not* loaded here: they need embeddings, which is Phase 3.
 
 Design choices worth noticing:
@@ -62,7 +63,7 @@ def read_kb(data_dir: Path) -> dict[str, Any]:
     folder = data_dir / "knowledge_base" / "structured"
     return {
         name: json.loads((folder / f"{name}.json").read_text(encoding="utf-8"))
-        for name in ("clinic", "doctors", "services", "insurance")
+        for name in ("clinic", "doctors", "services", "insurance", "policies")
     }
 
 
@@ -107,47 +108,79 @@ def _fetch_id(cur: Any) -> Any:
     return row[0]
 
 
-def _upsert_clinic(cur: Any, c: ClinicRecord) -> Any:
+# Why batches: the loader runs from a laptop in Dubai against a database in
+# Ireland, so every statement pays a ~100-250 ms network round trip. The old
+# loader sent ~15 statements per clinic, one at a time: 300 clinics took ~20
+# minutes, almost all of it waiting on the network. Now each table gets ONE
+# executemany(), which psycopg sends as a pipeline (many statements, one round
+# trip), and deletes use `= any(array)`. Same SQL, same transaction, ~100x fewer
+# round trips. Rule of thumb: over a network, count round trips, not rows.
+
+CLINIC_COLUMNS = (
+    "external_id", "name", "clinic_type", "area", "lat", "lng", "price_level", "rating",
+    "review_count", "chairs", "year_opened", "dha_license_no", "emergency_service",
+    "online_booking", "avg_consultation_fee_aed", "languages",
+)  # fmt: skip
+
+
+def _upsert_clinics(cur: Any, clinics: list[ClinicRecord]) -> dict[str, Any]:
+    """Upsert every clinic in one pipelined batch. Returns external_id -> uuid."""
     from psycopg import sql
 
     # Column names come from our own code, but we still quote them with
     # sql.Identifier instead of f-strings: building SQL by string formatting is
     # how injection bugs start, so we never do it, even when it looks safe.
-    cols = list(c.operational)
     query = sql.SQL(
         "insert into clinics ({cols}) values ({vals}) "
-        "on conflict (external_id) do update set {updates} returning id"
+        "on conflict (external_id) do update set {updates} returning external_id, id"
     ).format(
-        cols=sql.SQL(", ").join(map(sql.Identifier, cols)),
-        vals=sql.SQL(", ").join(sql.Placeholder() * len(cols)),
+        cols=sql.SQL(", ").join(map(sql.Identifier, CLINIC_COLUMNS)),
+        vals=sql.SQL(", ").join(sql.Placeholder() * len(CLINIC_COLUMNS)),
         updates=sql.SQL(", ").join(
             sql.SQL("{c} = excluded.{c}").format(c=sql.Identifier(col))
-            for col in cols
+            for col in CLINIC_COLUMNS
             if col != "external_id"
         ),
     )
-    cur.execute(query, [c.operational[col] for col in cols])
-    return _fetch_id(cur)
+    cur.executemany(
+        query, [[c.operational[col] for col in CLINIC_COLUMNS] for c in clinics], returning=True
+    )
+    ids: dict[str, Any] = {}
+    while True:  # one result set per row sent
+        ext, cid = cur.fetchone()
+        ids[ext] = cid
+        if not cur.nextset():
+            break
+    return ids
 
 
-def _load_clinic(cur: Any, c: ClinicRecord, month: date, insurer_ids: dict[str, Any]) -> Any:
-    clinic_id = _upsert_clinic(cur, c)
-    cur.execute("delete from clinic_hours where clinic_id = %s", (clinic_id,))
-    for dow, spans in c.hours.items():
-        for s in spans:
-            cur.execute(
-                "insert into clinic_hours (clinic_id, weekday, open_time, close_time) "
-                "values (%s, %s, %s, %s)",
-                (clinic_id, dow, s.open_time, s.close_time),
-            )
-    cur.execute("delete from clinic_insurers where clinic_id = %s", (clinic_id,))
-    for name in c.insurers:
-        cur.execute(
-            "insert into clinic_insurers (clinic_id, insurer_id) values (%s, %s)",
-            (clinic_id, insurer_ids[name]),
-        )
-    m = c.metrics
-    cur.execute(
+def _load_clinics(
+    cur: Any, clinics: list[ClinicRecord], month: date, insurer_ids: dict[str, Any]
+) -> dict[str, Any]:
+    ids = _upsert_clinics(cur, clinics)
+    all_ids = list(ids.values())
+
+    # Child rows are *replaced* per clinic (delete + insert), which is what
+    # makes a re-run converge to the file's contents instead of accumulating.
+    cur.execute("delete from clinic_hours where clinic_id = any(%s)", (all_ids,))
+    cur.executemany(
+        "insert into clinic_hours (clinic_id, weekday, open_time, close_time)"
+        " values (%s, %s, %s, %s)",
+        [
+            (ids[c.external_id], dow, s.open_time, s.close_time)
+            for c in clinics
+            for dow, spans in c.hours.items()
+            for s in spans
+        ],
+    )
+
+    cur.execute("delete from clinic_insurers where clinic_id = any(%s)", (all_ids,))
+    cur.executemany(
+        "insert into clinic_insurers (clinic_id, insurer_id) values (%s, %s)",
+        [(ids[c.external_id], insurer_ids[name]) for c in clinics for name in c.insurers],
+    )
+
+    cur.executemany(
         "insert into clinic_metrics_monthly (clinic_id, month, revenue_aed, operating_cost_aed,"
         " monthly_inbound_calls, missed_call_rate_pct, no_show_rate_pct)"
         " values (%s, %s, %s, %s, %s, %s, %s)"
@@ -156,17 +189,20 @@ def _load_clinic(cur: Any, c: ClinicRecord, month: date, insurer_ids: dict[str, 
         " monthly_inbound_calls = excluded.monthly_inbound_calls,"
         " missed_call_rate_pct = excluded.missed_call_rate_pct,"
         " no_show_rate_pct = excluded.no_show_rate_pct",
-        (
-            clinic_id,
-            month,
-            m["revenue_aed"],
-            m["operating_cost_aed"],
-            m["monthly_inbound_calls"],
-            m["missed_call_rate_pct"],
-            m["no_show_rate_pct"],
-        ),
+        [
+            (
+                ids[c.external_id],
+                month,
+                c.metrics["revenue_aed"],
+                c.metrics["operating_cost_aed"],
+                c.metrics["monthly_inbound_calls"],
+                c.metrics["missed_call_rate_pct"],
+                c.metrics["no_show_rate_pct"],
+            )
+            for c in clinics
+        ],
     )
-    return clinic_id
+    return ids
 
 
 def _load_flagship(cur: Any, clinic_id: Any, kb: dict[str, Any]) -> None:
@@ -262,25 +298,79 @@ def _load_flagship(cur: Any, clinic_id: Any, kb: dict[str, Any]) -> None:
         )
 
 
+def clinic_facts(kb: dict[str, Any]) -> dict[str, Any]:
+    """The flagship's exact facts, one document per topic, for get_clinic_info.
+
+    These answer questions that have one right answer (where do I park? do you
+    take Apple Pay?), so they live in a table behind a tool, not in RAG (ADR-009).
+    A pure function: easy to unit test, and the DB code below stays dumb.
+    """
+    info = kb["clinic"]["clinic"]
+    pol = {p["policy_id"]: p["text"] for p in kb["policies"]["policies"]}
+    addr, contact, here = info["address"], info["contact"], info["getting_here"]
+    hours = kb["clinic"]["hours"]
+    return {
+        "location": {
+            "address": f"{addr['line1']}, {addr['area']}, {addr['city']}",
+            "landmark": addr["landmark"],
+            "parking": here["parking"],
+            "metro": here["metro"],
+            "taxi": here["taxi"],
+            "accessibility": here["accessibility"],
+        },
+        "contact": {
+            "phone": contact["phone"],
+            "whatsapp": contact["whatsapp"],
+            "email": contact["email"],
+            "website": contact["website"],
+            "after_hours_emergency_line": contact["emergency_after_hours"],
+        },
+        # Notes only: the hours themselves are rows in clinic_hours.
+        "hours": {
+            "notes": hours["notes"],
+            "ramadan": hours["ramadan"],
+            "public_holidays": hours["public_holidays"],
+        },
+        "insurance": {"notes": kb["insurance"]["notes"]},
+        "payment": {"policy": pol["POL-PAY"]},
+        "price_policy": {"policy": pol["POL-QUOTE"], "vat": kb["services"]["vat_note"]},
+        "cancellation_policy": {"policy": pol["POL-CANCEL"], "late_arrival": pol["POL-LATE"]},
+        "booking_requirements": {"policy": pol["POL-BOOK"], "children": pol["POL-MINORS"]},
+        "emergency": {
+            "policy": pol["POL-EMERG"],
+            "after_hours_line": contact["emergency_after_hours"],
+            "knocked_out_tooth_first_aid": pol["POL-KNOCKED"],
+        },
+        "facilities": {"facilities": info["facilities"], "dental_chairs": info["dental_chairs"]},
+        "languages": {"spoken_at_clinic": info["languages_spoken"]},
+        "privacy": {"policy": pol["POL-PRIVACY"]},
+        "complaints": {"policy": pol["POL-COMPLAINT"]},
+    }
+
+
 def load(db_url: str, result: ValidationResult, kb: dict[str, Any], month: date) -> None:
     import psycopg  # imported here so --dry-run works without a DB driver installed
+    from psycopg.types.json import Jsonb
 
     with psycopg.connect(db_url) as conn, conn.cursor() as cur:  # one transaction
-        insurer_ids: dict[str, Any] = {}
-        for name in sorted({i for c in result.clinics for i in c.insurers}):
-            cur.execute(
-                "insert into insurers (name) values (%s) on conflict (name) do update"
-                " set name = excluded.name returning id",
-                (name,),
-            )
-            insurer_ids[name] = _fetch_id(cur)
-        flagship_id = None
-        for c in result.clinics:
-            cid = _load_clinic(cur, c, month, insurer_ids)
-            if c.external_id == FLAGSHIP_ID:
-                flagship_id = cid
+        names = sorted({i for c in result.clinics for i in c.insurers})
+        cur.execute(
+            "insert into insurers (name) select unnest(%s::text[]) on conflict (name)"
+            " do update set name = excluded.name returning name, id",
+            (names,),
+        )
+        insurer_ids: dict[str, Any] = dict(cur.fetchall())
+
+        ids = _load_clinics(cur, result.clinics, month, insurer_ids)
+        flagship_id = ids.get(FLAGSHIP_ID)
         if flagship_id is not None:
             _load_flagship(cur, flagship_id, kb)
+            cur.executemany(
+                "insert into clinic_facts (clinic_id, topic, facts) values (%s, %s, %s)"
+                " on conflict (clinic_id, topic) do update"
+                " set facts = excluded.facts, updated_at = now()",
+                [(flagship_id, t, Jsonb(f)) for t, f in clinic_facts(kb).items()],
+            )
         cur.execute("select count(*) from clinics")
         total = _fetch_id(cur)
     print(f"\nLoaded. clinics table now has {total} rows.")
