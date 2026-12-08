@@ -1,6 +1,6 @@
 # Phase 1 plan: the brain in text
 
-- **Status:** Proposed (waiting for review)
+- **Status:** Built and tested locally (ADR-014). Remaining: apply the migration to Supabase, then add the GitHub secrets the keepalive workflow needs.
 - **Goal (design doc §16):** the receptionist works in a text chat, with no audio.
   It answers clinic questions from the database and books, reschedules and
   cancels appointments correctly.
@@ -53,7 +53,7 @@ Each task ends green (`make check`, CI) and is one commit.
 | 6 | **Handoff**: `take_message(reason, summary, callback_number)` → ticket id (`handoffs` table) | `…_clinic_api_handoff.sql` | DB test |
 | 7 | **Python client**: typed async wrapper over `/rpc` (httpx, 2 s timeout, one retry for reads only, errors mapped to codes the LLM can act on) | `agent/clinic_api.py` | Unit tests with a mocked HTTP transport |
 | 8 | **Prompt v1**: the §7.2 structure (persona, voice rules, facts policy, safety, booking procedure, identity, handoff) + dynamic context (now in Asia/Dubai, open/closed, caller number). Under 1,500 tokens. | `agent/prompts/receptionist.v1.md`, `agent/prompts/__init__.py` (loader + version) | Unit test: renders, under the token budget, version exposed |
-| 9 | **Agent + tools**: `Receptionist` agent class with LiveKit `@function_tool`s that call the client. Booking idempotency key generated in code, not by the LLM. | `agent/receptionist.py`, `agent/tools/*.py` | Unit tests for argument validation |
+| 9 | **Agent + tools**: `Receptionist` agent class with LiveKit `@function_tool`s that call the client. Booking idempotency key generated in code, not by the LLM. | `agent/receptionist.py` (tools live on the agent class; no separate tools/ package) | Unit tests for argument validation |
 | 10 | **Text chat**: talk to it in the terminal. `make chat` runs LiveKit's console mode in text-only mode (`python -m agent.main console --text`), with Groq as the LLM and no audio. | `agent/main.py`, `Makefile` | Smoke test |
 | 11 | **Behaviour tests** (LiveKit's pytest testing API, Groq, LLM-as-judge for fuzzy checks): books with the right tool args after a read-back and a "yes"; never states a price without calling a tool; refuses medical advice; follows the emergency script; won't reveal appointments before verification; handles `SLOT_TAKEN`. Seeded from `sample_conversations.json`. | `tests/agent/…` | Marked `llm`, run with `make test-agent` |
 | 12 | **Docs + demo**: README status, PROJECT_MAP, a short "how to demo Phase 1" section; retrospective notes | docs | none |

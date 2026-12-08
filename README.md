@@ -12,8 +12,8 @@ build it for production.
 
 - **Project map:** [docs/PROJECT_MAP.md](docs/PROJECT_MAP.md) (what each folder and file is for)
 
-> Status: **Phase 0 complete** (repo, tooling, CI, database schema, seed data).
-> Next: **Phase 1, the receptionist working in text.** No voice pipeline yet (Phase 2).
+> Status: **Phase 1, the receptionist works in text** (Clinic API, prompt, tools,
+> tests). Talk to it with `make chat`. Next: **Phase 2, voice over WebRTC.**
 
 ## Quick start
 
@@ -32,17 +32,20 @@ so you can always see the real command underneath.
 
 ```
 agent/                 LiveKit Agents worker: the *conversation*
-  main.py              entrypoint (Phase 0 stub; pipeline wired in Phase 2)
+  main.py              LiveKit entrypoint (text now; voice pipeline in Phase 2)
+  chat.py              `make chat`: talk to the receptionist in the terminal
+  receptionist.py      the agent: per-call state + the tools the LLM may call
+  clinic_api.py        typed HTTPS client for the Clinic API (retry/timeout policy)
+  llm.py               Groq, with Gemini as automatic fallback (ADR-004)
   config.py            every setting, typed and validated (pydantic-settings)
-  prompts/             versioned system prompts (Phase 1)
-  tools/               thin typed clients for the Clinic API (Phase 1)
+  prompts/             versioned system prompts (receptionist.v1.md)
 ingest/                offline data jobs
   validation.py        rules that reject bad operational data and flag bad analytics
   seed.py              validate + load data/ into Postgres (idempotent)
 supabase/              database: the *business rules* (Supabase CLI layout, ADR-013)
-  migrations/          schema as code, applied in order
+  migrations/          schema + the Clinic API as SQL functions (ADR-014)
 scripts/check_keys.py  one-command health check for every cloud account
-tests/                 pytest: smoke, config, validation
+tests/                 fast offline tests; db/ (SQL API) and agent/ (real LLM) opt-in
 evals/                 scenario evals (Phase 4)
 docs/                  design doc, ADRs, setup guide
 data/                  synthetic dataset + clinic knowledge base (untouched by this repo's tools)
