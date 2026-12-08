@@ -10,8 +10,10 @@ build it for production.
 - **First-time setup:** [docs/SETUP.md](docs/SETUP.md) (tools, accounts, keys)
 - **Data:** [data/README.md](data/README.md) (synthetic, safe to share)
 
-> Status: **Phase 0, foundations.** Repo, tooling, CI, database schema and seed
-> data. There is no voice pipeline yet (Phase 2).
+- **Project map:** [docs/PROJECT_MAP.md](docs/PROJECT_MAP.md) (what each folder and file is for)
+
+> Status: **Phase 0 complete** (repo, tooling, CI, database schema, seed data).
+> Next: **Phase 1, the receptionist working in text.** No voice pipeline yet (Phase 2).
 
 ## Quick start
 
