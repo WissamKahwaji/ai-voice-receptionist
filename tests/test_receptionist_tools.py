@@ -1,0 +1,215 @@
+"""The tools' own rules, deterministically: no LLM, no network, no database.
+
+These prove what CODE guarantees regardless of what the model says: an unoffered
+slot can't be booked, nothing is written before the caller answers a read-back,
+a retry reuses the idempotency key, the patient token never reaches the model.
+The behaviour tests (tests/agent/) prove the model uses the tools well; these
+prove that even when it doesn't, the damage is contained.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from livekit.agents import ToolError
+
+from agent.clinic_api import ClinicAPI, ClinicAPIUnavailable
+from agent.receptionist import CallState, Receptionist
+
+SLOT = {
+    "slot_id": "DR-01_20261209T1300",
+    "date": "2026-12-09",
+    "weekday": "Wednesday",
+    "time": "13:00",
+    "dentist": "Dr. Layla Haddad",
+    "dentist_id": "DR-01",
+}
+APPT = {
+    "appointment_id": "1b8f6c2e-0000-4000-8000-000000000001",
+    "service": "New patient consultation & exam",
+    "service_code": "SV-001",
+    "date": "2026-12-10",
+    "weekday": "Thursday",
+    "time": "10:00",
+    "dentist": "Dr. Layla Haddad",
+    "late_change_fee_aed": None,
+}
+
+
+class FakeTransport:
+    """Canned answers per function name; records every call."""
+
+    def __init__(self, answers: dict[str, Any | Callable[[dict[str, Any]], Any]]) -> None:
+        self.answers = answers
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+
+    async def call(self, fn: str, params: dict[str, Any], *, retry: bool) -> Any:
+        self.calls.append((fn, params))
+        answer = self.answers[fn]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer(params) if callable(answer) else answer
+
+
+class Conversation:
+    """Just enough of RunContext for a tool: userdata plus the session's history."""
+
+    def __init__(self, state: CallState) -> None:
+        self.userdata = state
+        self._items: list[Any] = []
+        self.session = SimpleNamespace(history=SimpleNamespace(items=self._items))
+        self.caller_says("hello")
+
+    def caller_says(self, text: str) -> None:
+        self._items.append(
+            SimpleNamespace(type="message", role="user", id=f"msg_{len(self._items)}", text=text)
+        )
+
+
+def _setup(answers: dict[str, Any]) -> tuple[Receptionist, FakeTransport, Conversation]:
+    transport = FakeTransport(answers)
+    agent = Receptionist(ClinicAPI(transport, "DXB-DC-0001"), "test instructions", greet=False)
+    return agent, transport, Conversation(CallState(call_id="call-1"))
+
+
+async def _offer_slot(agent: Receptionist, convo: Conversation) -> None:
+    await agent.find_available_slots(convo, "SV-001", "2026-12-09")
+
+
+SLOTS_ANSWER = {"service": {"code": "SV-001"}, "slots": [SLOT], "result": "OK"}
+
+
+async def test_cannot_book_a_slot_that_was_never_offered() -> None:
+    agent, transport, convo = _setup({})
+    with pytest.raises(ToolError, match="find_available_slots"):
+        await agent.book_appointment(
+            convo, "DR-01_20261209T0900", "Sara Ali", "0501234567", "1990-05-17"
+        )
+    assert transport.calls == []
+
+
+async def test_booking_waits_for_the_callers_answer() -> None:
+    agent, transport, convo = _setup(
+        {"find_available_slots": SLOTS_ANSWER, "book_appointment": {"result": "BOOKED"}}
+    )
+    await _offer_slot(agent, convo)
+    out = json.loads(
+        await agent.book_appointment(
+            convo, SLOT["slot_id"], "Sara Ali", "050 123 4567", "1990-05-17"
+        )
+    )
+    assert out["status"] == "AWAITING_CONFIRMATION"
+    assert out["read_back"]["time"] == "13:00"
+
+    # Same turn: the model tries to confirm before the caller heard anything.
+    with pytest.raises(ToolError, match="not answered"):
+        await agent.confirm_pending_action(convo)
+    assert [fn for fn, _ in transport.calls] == ["find_available_slots"]  # nothing written
+
+    convo.caller_says("yes, that's right")
+    booked = json.loads(await agent.confirm_pending_action(convo))
+    assert booked["result"] == "BOOKED"
+    fn, params = transport.calls[-1]
+    assert fn == "book_appointment"
+    assert params["p_service_code"] == "SV-001"  # from the offered slot, not the model
+    assert params["p_idempotency_key"].startswith("call-1:")
+
+    with pytest.raises(ToolError, match="Nothing is waiting"):
+        await agent.confirm_pending_action(convo)  # a second "yes" books nothing twice
+
+
+async def test_slot_taken_keeps_the_action_and_offers_alternatives() -> None:
+    alt = {**SLOT, "slot_id": "DR-01_20261209T1400", "time": "14:00"}
+    agent, _, convo = _setup(
+        {
+            "find_available_slots": SLOTS_ANSWER,
+            "book_appointment": {"error": "SLOT_TAKEN", "alternatives": [alt]},
+        }
+    )
+    await _offer_slot(agent, convo)
+    await agent.book_appointment(convo, SLOT["slot_id"], "Sara Ali", "0501234567", "1990-05-17")
+    convo.caller_says("yes")
+    out = json.loads(await agent.confirm_pending_action(convo))
+    assert out["error"] == "SLOT_TAKEN"
+    assert convo.userdata.pending is not None
+    # The alternative is now bookable, for the same service.
+    assert convo.userdata.offered_slots[alt["slot_id"]]["service_code"] == "SV-001"
+
+
+async def test_a_correction_needs_a_new_confirmation() -> None:
+    agent, _, convo = _setup({"find_available_slots": SLOTS_ANSWER})
+    await _offer_slot(agent, convo)
+    await agent.book_appointment(convo, SLOT["slot_id"], "Sara Ali", "0501234567", "1990-05-17")
+    convo.caller_says("actually my name is spelled Sarah")
+    await agent.book_appointment(convo, SLOT["slot_id"], "Sarah Ali", "0501234567", "1990-05-17")
+    with pytest.raises(ToolError, match="not answered"):
+        await agent.confirm_pending_action(convo)  # the corrected version wasn't read back yet
+
+
+async def test_patient_token_never_reaches_the_model() -> None:
+    agent, _, convo = _setup(
+        {"verify_caller": {"verified": True, "patient_token": "s3cret", "first_names": ["Sara"]}}
+    )
+    out = await agent.verify_caller(convo, "0501234567", "1990-05-17")
+    assert "s3cret" not in out
+    assert convo.userdata.patient_token == "s3cret"
+
+
+async def test_appointments_need_verification_and_use_short_refs() -> None:
+    agent, transport, convo = _setup({"lookup_appointments": {"appointments": [APPT]}})
+    with pytest.raises(ToolError, match="not verified"):
+        await agent.list_my_appointments(convo)
+    assert transport.calls == []
+
+    convo.userdata.patient_token = "tok"
+    out = json.loads(await agent.list_my_appointments(convo))
+    assert out["appointments"][0]["ref"] == "A1"
+    assert "appointment_id" not in out["appointments"][0]
+
+
+async def test_cancel_sends_the_real_id_behind_the_ref() -> None:
+    agent, transport, convo = _setup(
+        {
+            "lookup_appointments": {"appointments": [APPT]},
+            "cancel_appointment": {"result": "CANCELLED", "appointment_id": APPT["appointment_id"]},
+        }
+    )
+    convo.userdata.patient_token = "tok"
+    await agent.list_my_appointments(convo)
+    await agent.cancel_appointment(convo, "a1")
+    convo.caller_says("yes please cancel")
+    out = json.loads(await agent.confirm_pending_action(convo))
+    assert out == {"result": "CANCELLED"}  # uuid stripped from what the model sees
+    assert transport.calls[-1][1]["p_appointment_id"] == APPT["appointment_id"]
+    assert transport.calls[-1][1]["p_patient_token"] == "tok"
+
+
+async def test_reschedule_must_keep_the_same_service() -> None:
+    agent, _, convo = _setup(
+        {
+            "lookup_appointments": {"appointments": [APPT]},
+            "find_available_slots": {**SLOTS_ANSWER, "service": {"code": "SV-010"}},
+        }
+    )
+    convo.userdata.patient_token = "tok"
+    await agent.list_my_appointments(convo)
+    await _offer_slot(agent, convo)  # a cleaning slot, but the appointment is an exam
+    with pytest.raises(ToolError, match="different service"):
+        await agent.reschedule_appointment(convo, "A1", SLOT["slot_id"])
+
+
+async def test_system_down_becomes_an_honest_instruction() -> None:
+    agent, _, convo = _setup({"list_services": ClinicAPIUnavailable("UNAVAILABLE")})
+    with pytest.raises(ToolError, match="offer to take a message"):
+        await agent.list_services(convo)
+
+
+async def test_bad_dates_are_caught_before_the_api() -> None:
+    agent, transport, convo = _setup({})
+    with pytest.raises(ToolError, match="YYYY-MM-DD"):
+        await agent.find_available_slots(convo, "SV-001", "next Tuesday")
+    assert transport.calls == []

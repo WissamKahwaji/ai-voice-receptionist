@@ -1,0 +1,501 @@
+"""The receptionist: one LiveKit Agent, its per-call state, and its tools.
+
+The line this file defends (design doc §4.2, and LiveKit's own guidance):
+the MODEL interprets the conversation and proposes actions; CODE owns state,
+permissions and effects. Concretely:
+
+  * The patient token from verify_caller lives in CallState and is never shown
+    to the model, so no prompt injection can make the model use someone else's.
+  * The model can only book a slot that find_available_slots offered in this
+    call, and the slot decides the service. Nothing it invents gets through.
+  * Writes happen in two steps. book/reschedule/cancel only *prepare* an action
+    and return the details to read back. confirm_pending_action performs it, and
+    refuses unless the caller has said something since it was prepared. The
+    model decides whether that reply was a "yes" (meaning is its job); code
+    guarantees there WAS a reply after the read-back (ordering is ours).
+  * The idempotency key for a booking is made here, once per prepared action,
+    never by the model.
+
+Tools return compact JSON facts, not sentences: the model chooses the words.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import uuid
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from typing import Any, Literal
+from zoneinfo import ZoneInfo
+
+from livekit.agents import Agent, AgentSession, RunContext, ToolError, function_tool
+
+from agent import prompts
+from agent.clinic_api import ClinicAPI, ClinicAPIError, ClinicAPIUnavailable
+
+logger = logging.getLogger("receptionist")
+
+InfoTopic = Literal[
+    "hours",
+    "location",
+    "contact",
+    "insurance",
+    "payment",
+    "cancellation_policy",
+    "booking_requirements",
+    "emergency",
+    "dentists",
+    "facilities",
+    "languages",
+    "privacy",
+    "complaints",
+]
+ServiceCategory = Literal[
+    "Diagnostics",
+    "Preventive",
+    "Restorative",
+    "Surgical",
+    "Orthodontics",
+    "Cosmetic",
+    "Pediatric",
+    "Emergency",
+]
+TimeOfDay = Literal["morning", "afternoon", "evening"]
+
+UNAVAILABLE = (
+    "The clinic system is unavailable right now. Apologise, do not guess or claim "
+    "anything was done, and offer to take a message for the team."
+)
+
+
+# --------------------------------------------------------------------------- state
+
+
+@dataclass
+class PendingAction:
+    """A write the caller has heard but not yet agreed to."""
+
+    kind: Literal["book", "reschedule", "cancel"]
+    params: dict[str, Any]
+    read_back: dict[str, Any]
+    # The caller's latest message when this was prepared. Confirmation needs a newer one.
+    prepared_after_message: str | None
+    id: str = field(default_factory=lambda: uuid.uuid4().hex)
+
+
+@dataclass
+class CallState:
+    """Everything this call knows, owned by code. One per session (AgentSession.userdata)."""
+
+    call_id: str | None = None
+    caller_number: str | None = None
+    # Secret: proves identity to the API. Never put it in a tool result.
+    patient_token: str | None = field(default=None, repr=False)
+    patient_first_names: list[str] = field(default_factory=list)
+    offered_slots: dict[str, dict[str, Any]] = field(default_factory=dict)  # slot_id -> slot
+    appointments: dict[str, dict[str, Any]] = field(default_factory=dict)  # "A1" -> appointment
+    pending: PendingAction | None = None
+
+
+# --------------------------------------------------------------------------- helpers
+
+
+def _json(data: Any) -> str:
+    """Compact JSON for the model. Dropping nulls saves tokens on every turn."""
+
+    def strip(v: Any) -> Any:
+        if isinstance(v, dict):
+            return {k: strip(x) for k, x in v.items() if x is not None}
+        if isinstance(v, list):
+            return [strip(x) for x in v]
+        return v
+
+    return json.dumps(strip(data), ensure_ascii=False, separators=(",", ":"))
+
+
+def _parse_date(value: str, name: str) -> date:
+    try:
+        return date.fromisoformat(value.strip())
+    except ValueError:
+        raise ToolError(f"{name} must be a calendar date as YYYY-MM-DD, got {value!r}.") from None
+
+
+def _latest_user_message_id(session: AgentSession[Any]) -> str | None:
+    for item in reversed(session.history.items):
+        if item.type == "message" and item.role == "user":
+            return item.id
+    return None
+
+
+def _slot_summary(slot: dict[str, Any]) -> dict[str, Any]:
+    return {k: slot.get(k) for k in ("weekday", "date", "time", "dentist")}
+
+
+async def _api(coro: Any) -> dict[str, Any]:
+    """Await a Clinic API call, turning failures into an instruction the model can follow."""
+    try:
+        result: dict[str, Any] = await coro
+        return result
+    except ClinicAPIUnavailable:
+        raise ToolError(UNAVAILABLE) from None
+    except ClinicAPIError as exc:
+        logger.error("clinic api rejected a request: %s", exc)  # our bug: make it visible
+        raise ToolError(UNAVAILABLE) from None
+
+
+# --------------------------------------------------------------------------- prompt
+
+
+def dubai_now() -> datetime:
+    return datetime.now(ZoneInfo("Asia/Dubai"))
+
+
+def prompt_values(context: dict[str, Any] | None, caller_number: str | None) -> dict[str, str]:
+    """Values for the prompt's "Right now" section.
+
+    `context` comes from get_call_context. If the API was unreachable at call
+    start we still know the date (from our own clock) but NOT whether the clinic
+    is open, and we say "unknown" rather than guess.
+    """
+    if context is None:
+        now = dubai_now()
+        return {
+            "clinic_name": "the clinic",
+            "weekday": now.strftime("%A"),
+            "today": now.date().isoformat(),
+            "time": now.strftime("%H:%M"),
+            "open_now": "unknown",
+            "today_hours": "unknown",
+            "caller_number": caller_number or "unknown",
+        }
+    spans = context.get("today_hours") or []
+    return {
+        "clinic_name": context["clinic_name"],
+        "weekday": context["weekday"],
+        "today": context["today"],
+        "time": context["now"][-5:],
+        "open_now": "yes" if context["open_now"] else "no",
+        "today_hours": ", ".join(f"{s['open']} to {s['close']}" for s in spans) or "closed today",
+        "caller_number": caller_number or "unknown",
+    }
+
+
+# --------------------------------------------------------------------------- agent
+
+
+class Receptionist(Agent):
+    def __init__(self, api: ClinicAPI, instructions: str, *, greet: bool = True) -> None:
+        super().__init__(instructions=instructions)
+        self._clinic = api
+        self._greet = greet
+
+    async def on_enter(self) -> None:
+        if self._greet:
+            self.session.generate_reply()
+
+    # ---- facts -------------------------------------------------------------
+
+    @function_tool
+    async def get_clinic_info(self, context: RunContext[CallState], topic: InfoTopic) -> str:
+        """Get exact clinic facts. Prices are NOT here: use list_services for any price.
+
+        Args:
+            topic: hours (opening times, holidays); location (address, parking, directions,
+                accessibility); contact; insurance (which insurers, direct billing); payment;
+                cancellation_policy (fees, late arrival); booking_requirements (what to bring,
+                children); emergency; dentists (names, specialties, gender, languages, days);
+                facilities; languages; privacy; complaints.
+        """
+        return _json(await _api(self._clinic.get_clinic_info(topic)))
+
+    @function_tool
+    async def list_services(
+        self, context: RunContext[CallState], category: ServiceCategory | None = None
+    ) -> str:
+        """The price list: every service with its price range in AED, duration, and whether it
+        can be booked by phone. Call it before saying any price, and quote only its numbers.
+        Also use it to pick the right service code to book.
+
+        Args:
+            category: Narrow the list to one category when you know it.
+        """
+        return _json(await _api(self._clinic.list_services(category)))
+
+    # ---- availability and booking -----------------------------------------
+
+    @function_tool
+    async def find_available_slots(
+        self,
+        context: RunContext[CallState],
+        service_code: str,
+        date_from: str,
+        date_to: str | None = None,
+        dentist_id: str | None = None,
+        time_of_day: TimeOfDay | None = None,
+    ) -> str:
+        """Find free appointment times for a service. Returns up to five options.
+
+        Args:
+            service_code: The service's code from list_services, for example SV-001.
+            date_from: First day to search, YYYY-MM-DD.
+            date_to: Last day to search, YYYY-MM-DD. Omit to search one day only.
+            dentist_id: Only if the caller asked for a specific dentist (id from get_clinic_info).
+            time_of_day: Only if the caller has a preference.
+        """
+        start = _parse_date(date_from, "date_from")
+        end = _parse_date(date_to, "date_to") if date_to else None
+        res = await _api(
+            self._clinic.find_available_slots(service_code, start, end, dentist_id, time_of_day)
+        )
+        code = res.get("service", {}).get("code")
+        for slot in res.get("slots", []):
+            context.userdata.offered_slots[slot["slot_id"]] = {**slot, "service_code": code}
+        return _json(res)
+
+    @function_tool
+    async def book_appointment(
+        self,
+        context: RunContext[CallState],
+        slot_id: str,
+        patient_full_name: str,
+        mobile_number: str,
+        date_of_birth: str,
+    ) -> str:
+        """Prepare a booking and get the details to read back. This does NOT book yet: read the
+        details to the caller, and call confirm_pending_action only after they agree.
+
+        Args:
+            slot_id: A slot_id returned by find_available_slots in this call.
+            patient_full_name: The patient's full name (the person being treated).
+            mobile_number: A UAE contact number for the booking.
+            date_of_birth: The patient's date of birth, YYYY-MM-DD.
+        """
+        state = context.userdata
+        slot = state.offered_slots.get(slot_id.strip())
+        if slot is None:
+            raise ToolError("Unknown slot_id. Only use a slot_id returned by find_available_slots.")
+        dob = _parse_date(date_of_birth, "date_of_birth")
+        state.pending = PendingAction(
+            kind="book",
+            params={
+                "slot_id": slot["slot_id"],
+                "service_code": slot["service_code"],
+                "patient_name": patient_full_name,
+                "patient_phone": mobile_number,
+                "date_of_birth": dob,
+            },
+            read_back={
+                **_slot_summary(slot),
+                "patient": patient_full_name,
+                "mobile": mobile_number,
+                "date_of_birth": dob.isoformat(),
+            },
+            prepared_after_message=_latest_user_message_id(context.session),
+        )
+        return _json({"status": "AWAITING_CONFIRMATION", "read_back": state.pending.read_back})
+
+    @function_tool
+    async def confirm_pending_action(self, context: RunContext[CallState]) -> str:
+        """Carry out the booking, reschedule or cancellation you just read back. Call this only
+        when the caller's latest reply agrees to exactly those details."""
+        state = context.userdata
+        pending = state.pending
+        if pending is None:
+            raise ToolError("Nothing is waiting for confirmation. Prepare the action first.")
+        if _latest_user_message_id(context.session) == pending.prepared_after_message:
+            raise ToolError(
+                "The caller has not answered since the details were prepared. "
+                "Read the details back and wait for their reply."
+            )
+
+        if pending.kind == "book":
+            res = await _api(
+                self._clinic.book_appointment(
+                    **pending.params,
+                    idempotency_key=f"{state.call_id or 'nocall'}:{pending.id}",
+                    call_id=state.call_id,
+                )
+            )
+        elif pending.kind == "cancel":
+            res = await _api(self._clinic.cancel_appointment(self._token(state), **pending.params))
+        else:
+            res = await _api(
+                self._clinic.reschedule_appointment(self._token(state), **pending.params)
+            )
+
+        for slot in res.get("alternatives", []):
+            code = pending.params.get("service_code") or state.offered_slots.get(
+                pending.params.get("new_slot_id", ""), {}
+            ).get("service_code")
+            state.offered_slots[slot["slot_id"]] = {**slot, "service_code": code}
+        if "error" not in res:
+            state.pending = None  # done; a second confirm must not repeat it
+        # The model never needs the uuid; the caller never hears it.
+        res.pop("appointment_id", None)
+        return _json(res)
+
+    # ---- identity and existing appointments --------------------------------
+
+    def _token(self, state: CallState) -> str:
+        if state.patient_token is None:
+            raise ToolError("The caller is not verified yet. Call verify_caller first.")
+        return state.patient_token
+
+    @function_tool
+    async def verify_caller(
+        self, context: RunContext[CallState], phone_number: str, date_of_birth: str
+    ) -> str:
+        """Verify the caller's identity before any existing appointment is revealed or changed.
+
+        Args:
+            phone_number: The phone number the appointment was booked with.
+            date_of_birth: The patient's date of birth, YYYY-MM-DD.
+        """
+        res = await _api(
+            self._clinic.verify_caller(phone_number, _parse_date(date_of_birth, "date_of_birth"))
+        )
+        state = context.userdata
+        if res.get("verified"):
+            state.patient_token = res.pop("patient_token")
+            state.patient_first_names = res.get("first_names", [])
+            state.appointments.clear()
+        return _json(res)
+
+    @function_tool
+    async def list_my_appointments(self, context: RunContext[CallState]) -> str:
+        """List the verified caller's upcoming appointments, each with a short reference."""
+        state = context.userdata
+        res = await _api(self._clinic.lookup_appointments(self._token(state)))
+        if "error" in res:
+            return _json(res)
+        state.appointments = {f"A{i}": a for i, a in enumerate(res["appointments"], start=1)}
+        return _json(
+            {
+                "appointments": [
+                    {"ref": ref, **{k: v for k, v in a.items() if k != "appointment_id"}}
+                    for ref, a in state.appointments.items()
+                ]
+            }
+        )
+
+    def _appointment(self, state: CallState, ref: str) -> dict[str, Any]:
+        appt = state.appointments.get(ref.strip().upper())
+        if appt is None:
+            raise ToolError("Unknown appointment ref. Call list_my_appointments first.")
+        return appt
+
+    @function_tool
+    async def reschedule_appointment(
+        self, context: RunContext[CallState], appointment_ref: str, new_slot_id: str
+    ) -> str:
+        """Prepare moving an appointment to a new time. Read the change back (and any late-change
+        fee) and call confirm_pending_action only after the caller agrees.
+
+        Args:
+            appointment_ref: The ref from list_my_appointments, for example A1.
+            new_slot_id: A slot_id from find_available_slots for the same service.
+        """
+        state = context.userdata
+        self._token(state)
+        appt = self._appointment(state, appointment_ref)
+        slot = state.offered_slots.get(new_slot_id.strip())
+        if slot is None:
+            raise ToolError("Unknown slot_id. Only use a slot_id returned by find_available_slots.")
+        if slot["service_code"] != appt["service_code"]:
+            raise ToolError(
+                f"That slot is for a different service. Search slots for {appt['service_code']}."
+            )
+        state.pending = PendingAction(
+            kind="reschedule",
+            params={"appointment_id": appt["appointment_id"], "new_slot_id": slot["slot_id"]},
+            read_back={
+                "from": _slot_summary(appt),
+                "to": _slot_summary(slot),
+                "service": appt["service"],
+                "late_change_fee_aed": appt.get("late_change_fee_aed"),
+            },
+            prepared_after_message=_latest_user_message_id(context.session),
+        )
+        return _json({"status": "AWAITING_CONFIRMATION", "read_back": state.pending.read_back})
+
+    @function_tool
+    async def cancel_appointment(self, context: RunContext[CallState], appointment_ref: str) -> str:
+        """Prepare cancelling an appointment. Read it back (and any late-change fee) and call
+        confirm_pending_action only after the caller agrees.
+
+        Args:
+            appointment_ref: The ref from list_my_appointments, for example A1.
+        """
+        state = context.userdata
+        self._token(state)
+        appt = self._appointment(state, appointment_ref)
+        state.pending = PendingAction(
+            kind="cancel",
+            params={"appointment_id": appt["appointment_id"]},
+            read_back={
+                **_slot_summary(appt),
+                "service": appt["service"],
+                "late_change_fee_aed": appt.get("late_change_fee_aed"),
+            },
+            prepared_after_message=_latest_user_message_id(context.session),
+        )
+        return _json({"status": "AWAITING_CONFIRMATION", "read_back": state.pending.read_back})
+
+    # ---- people ------------------------------------------------------------
+
+    @function_tool
+    async def take_message(
+        self,
+        context: RunContext[CallState],
+        reason: str,
+        summary: str,
+        callback_number: str,
+        urgent: bool = False,
+    ) -> str:
+        """Leave a message for clinic staff to call the caller back. Use it when the caller wants
+        a person, you cannot answer, a tool keeps failing, or for any emergency.
+
+        Args:
+            reason: A few words, for example "insurance question".
+            summary: What the caller needs, in full, so staff need not ask again.
+            callback_number: The number staff should call back.
+            urgent: True for emergencies and severe pain.
+        """
+        res = await _api(
+            self._clinic.take_message(
+                kind="emergency" if urgent else "message",
+                reason=reason,
+                summary=summary,
+                callback_number=callback_number,
+                call_id=context.userdata.call_id,
+            )
+        )
+        return _json(res)
+
+
+# --------------------------------------------------------------------------- wiring
+
+
+async def start_call(
+    api: ClinicAPI, *, channel: str, caller_number: str | None = None, room: str | None = None
+) -> tuple[CallState, str]:
+    """Create the per-call state and the rendered instructions.
+
+    If the Clinic API is down at call start, the call still starts (with an
+    "unknown" open status and no call record): a receptionist that answers and
+    takes a message beats one that doesn't pick up.
+    """
+    state = CallState(caller_number=caller_number)
+    context: dict[str, Any] | None = None
+    try:
+        context = await api.get_call_context()
+        state.call_id = await api.start_call(channel, caller_number, room)
+    except ClinicAPIError as exc:
+        logger.error("call starting without clinic context: %s", exc)
+    instructions = prompts.render(prompt_values(context, caller_number))
+    logger.info(
+        "call ready",
+        extra={"call_id": state.call_id, "prompt_version": prompts.RECEPTIONIST_VERSION},
+    )
+    return state, instructions

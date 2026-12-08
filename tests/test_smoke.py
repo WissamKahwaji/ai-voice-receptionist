@@ -13,7 +13,18 @@ import pytest
 
 @pytest.mark.parametrize(
     "module",
-    ["agent", "agent.config", "agent.main", "ingest.validation", "ingest.seed"],
+    [
+        "agent",
+        "agent.config",
+        "agent.main",
+        "agent.chat",
+        "agent.clinic_api",
+        "agent.llm",
+        "agent.prompts",
+        "agent.receptionist",
+        "ingest.validation",
+        "ingest.seed",
+    ],
 )
 def test_modules_import(module: str) -> None:
     importlib.import_module(module)
