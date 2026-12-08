@@ -1,6 +1,6 @@
 # Short names for the commands you run every day. `make help` lists them.
 # Each target is one line, so you can always see (and learn) the real command.
-.PHONY: help install check fmt lint typecheck test keys seed-check seed db-push
+.PHONY: help install check fmt lint typecheck test test-db test-agent chat testdb testdb-stop keys seed-check seed db-push
 
 help:            ## list commands
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -20,8 +20,27 @@ lint:            ## lint (no changes)
 typecheck:       ## mypy --strict
 	uv run mypy
 
-test:            ## run tests
+test:            ## run the fast offline tests
 	uv run pytest
+
+# A throwaway Postgres in Docker for the database and agent tests. Never your
+# Supabase project: these tests commit real rows (see tests/db/conftest.py).
+TEST_DB_URL ?= postgresql://postgres:postgres@localhost:54329/app
+
+testdb:          ## (re)create the local test database: migrations + seed
+	./scripts/testdb.sh
+
+testdb-stop:     ## remove the local test database container
+	docker rm -f voice-agent-testdb
+
+test-db:         ## Clinic API tests against the local test database
+	TEST_DATABASE_URL=$(TEST_DB_URL) uv run pytest -m db
+
+test-agent:      ## behaviour tests with the real LLM (slow: paced for free-tier limits)
+	TEST_DATABASE_URL=$(TEST_DB_URL) uv run pytest -m llm -v
+
+chat:            ## talk to the receptionist in text (uses SUPABASE_URL: real bookings!)
+	uv run python -m agent.chat $(ARGS)
 
 check: lint typecheck test seed-check  ## everything CI runs (except DB + Docker)
 

@@ -34,7 +34,7 @@ jobs:
         run: uv run python -m ingest.seed --dry-run --quiet
 
   database:
-    name: Migrate + seed a real Postgres
+    name: Migrate, seed, test the Clinic API
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
@@ -47,6 +47,7 @@ jobs:
           --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       SUPABASE_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2   # exact pin: there is no floating v10 tag
@@ -72,6 +73,9 @@ jobs:
           uv run python -m ingest.seed --quiet
           uv run python -m ingest.seed --quiet
           test "$(psql "$SUPABASE_DB_URL" -Atc 'select count(*) from clinics')" = "300"
+      # The Clinic API's SQL functions, incl. 20 parallel bookings for one slot.
+      - name: Database tests
+        run: uv run pytest -m db
 
   docker:
     name: Build agent image
