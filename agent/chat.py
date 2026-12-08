@@ -20,7 +20,12 @@ import json
 import logging
 import sys
 
-from livekit.agents import AgentSession, ConversationItemAddedEvent, FunctionToolsExecutedEvent
+from livekit.agents import (
+    AgentSession,
+    APIError,
+    ConversationItemAddedEvent,
+    FunctionToolsExecutedEvent,
+)
 from livekit.agents.llm import ChatMessage
 
 from agent.clinic_api import build_clinic_api
@@ -69,8 +74,17 @@ async def chat(*, quiet: bool) -> None:
                 break
             if text.strip().lower() in {"quit", "exit"}:
                 break
-            if text.strip():
+            if not text.strip():
+                continue
+            try:
                 await session.run(user_input=text)
+            except APIError as e:
+                # Every model in the chain failed (usually free-tier limits).
+                # Keep the chat open: the next message may well work.
+                print(
+                    f"{DIM}(no model could answer: {type(e).__name__}. "
+                    f"Wait a minute and try again.){RESET}"
+                )
     await transport.aclose()
     if not quiet and state.pending:
         print(f"{DIM}(unconfirmed action dropped: {json.dumps(state.pending.read_back)}){RESET}")

@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     # --- LLM: Groq primary, Gemini fallback (ADR-004) -------------------------
     groq_api_key: SecretStr | None = None
     groq_model: str = "openai/gpt-oss-20b"
+    # Second Groq model: free-tier limits are per model, so it has its own
+    # daily budget. Empty string = no second Groq model.
+    groq_fallback_model: str = "openai/gpt-oss-120b"
     google_api_key: SecretStr | None = None  # Gemini (AI Studio) key
     gemini_model: str = "gemini-3.8-flash"
 
