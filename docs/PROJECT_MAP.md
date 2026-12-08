@@ -8,7 +8,7 @@ pieces connect, and where to look when you need to change something.
 - **This file:** *where* things live. Update it in the same commit when you add,
   move or remove a top-level folder or an important file.
 
-Last updated: end of Phase 0.
+Last updated: end of Phase 0 (commit `e22621b`).
 
 ---
 
@@ -160,4 +160,6 @@ Scenario evals with simulated callers and judge rubrics. Seeded from
 | Change what the agent says | `agent/prompts/` (new version file) | tests + evals |
 | Give the agent a new ability | `agent/tools/` | tests |
 | Check every cloud key | nothing to edit | `make keys` |
-| Change a core technology choice | New ADR in `docs/adr/` first | review |
+| Add a Python package | nothing to edit by hand | `uv add <package>` (updates `pyproject.toml` + `uv.lock`) |
+| Change a CI check | `.github/workflows/ci.yml` | push; watch the Actions tab |
+| Record or reverse a decision | Copy `docs/adr/000-template.md` to the next number | review |

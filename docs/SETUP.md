@@ -308,5 +308,7 @@ Row Level Security on, that key can't read any table.
 - [ ] `make seed` loaded 300 clinics; you've read the data-quality report
 - [ ] Keep-alive secrets are set (optional)
 
+Next, read [PROJECT_MAP.md](PROJECT_MAP.md) for a tour of every folder and file.
+
 When all boxes are ticked, Phase 0 is done and we can start Phase 1 (the
 receptionist working in text, with real tools against this database).
