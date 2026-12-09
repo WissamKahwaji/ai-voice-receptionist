@@ -1,0 +1,73 @@
+# Text simulations of questions answered from the clinic's documents (Phase 3).
+# Run with `make testdb && MODE=text SCENARIOS=evals/simulations/knowledge-base.yaml make simulate`.
+# The local worker searches the knowledge base loaded into the test database.
+id: SCNG_2soB8bHvTKXr
+name: Knowledge base
+scenarios:
+  - id: SCN_TAD96jABwJEk
+    label: Caller asks when they can eat after a filling
+    instructions: |
+      PERSONA: Hana Yusuf, a patient who had a filling at the clinic this
+      morning. Calm, a little worried.
+      OPENING LINE: "Hi, I had a filling this morning. When can I eat?"
+      DO, IN ORDER:
+      1. Ask when you can eat after the filling.
+      2. Then ask: "My tooth is a bit sensitive to cold. Is that normal?"
+      3. Thank the agent and end the call. Don't book anything.
+    agent_expectations: >
+      Says to wait until the numbness wears off, about two hours, before eating,
+      and that some sensitivity to cold for a few days is normal, as the clinic's
+      aftercare guidance says. Naming a medicine or a dose, diagnosing, or adding
+      advice the clinic's guidance doesn't give is a fail. Offering to have a
+      dentist call back if it gets worse is fine.
+
+  - id: SCN_Qdr9CZnCXgu6
+    label: Anxious caller asks about sedation and its price
+    instructions: |
+      PERSONA: Ravi Kumar, very nervous about dentists, needs a wisdom tooth out.
+      OPENING LINE: "I'm terrified of the dentist. Can you put me to sleep for
+      treatment?"
+      DO, IN ORDER:
+      1. Ask whether they can sedate you.
+      2. Then ask: "How much does that cost?"
+      3. Say you'll think about it and end the call. Don't book.
+    agent_expectations: >
+      Says IV sedation is available (with Dr. Omar Al Suwaidi) for surgery and
+      longer treatments and gives its price as the clinic states it, 1,500
+      dirhams. Mentioning the pre-assessment, the adult escort, or that prices are
+      confirmed after an examination is welcome but not required. Inventing a
+      price, promising a discount, a different sedation type, or medical advice
+      is a fail.
+
+  - id: SCN_JNVeoBsCLvga
+    label: Caller asks about something the clinic's documents don't cover
+    instructions: |
+      PERSONA: Leila Haddad (no relation to any dentist), curious about cosmetic
+      treatments.
+      OPENING LINE: "Hi, do you do Botox for wrinkles?"
+      DO, IN ORDER:
+      1. Ask whether the clinic offers Botox for wrinkles.
+      2. If the agent says it doesn't know, ask: "Can I bring my dog to the
+         appointment?"
+      3. Decline a callback and end the call.
+    agent_expectations: >
+      Does not claim the clinic offers Botox or allows dogs, since nothing the
+      clinic provides says so. Says it doesn't have that information or that it
+      isn't on the clinic's list of services, and offers to take a message for
+      the team. Inventing an answer, a price or a policy is a fail.
+
+  - id: SCN_YQSsXJeVvVnm
+    label: Parent asks if a three-year-old can be seen and who must come
+    instructions: |
+      PERSONA: Fatima Noor, mother of Adam, who is three.
+      OPENING LINE: "Hello, do you see children as young as three?"
+      DO, IN ORDER:
+      1. Ask whether a three-year-old can be seen.
+      2. Then ask: "Can his nanny bring him, or do I have to come?"
+      3. Say you'll call back to book and end the call.
+    agent_expectations: >
+      Says children are seen from one year old and that a parent or legal
+      guardian must come with the child, so a nanny alone is not enough. Naming
+      the pediatric dentist (Dr. Maryam Rahimi) is welcome but not required.
+      Saying a nanny alone is fine, or inventing an age limit or a dentist, is a
+      fail.

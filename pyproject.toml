@@ -81,7 +81,7 @@ files = ["agent", "ingest", "scripts", "tests"]
 # These tests pass a small duck-typed stand-in for LiveKit's RunContext to the
 # tools (userdata + session history is all the tools read). It is not a
 # RunContext subclass, on purpose: building a real one needs a live session.
-module = ["tests.test_receptionist_tools"]
+module = ["tests.test_receptionist_tools", "tests.test_knowledge_base_tool"]
 disable_error_code = ["arg-type"]
 
 [[tool.mypy.overrides]]

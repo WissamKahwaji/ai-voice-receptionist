@@ -19,6 +19,7 @@ import pytest
         "agent.main",
         "agent.chat",
         "agent.clinic_api",
+        "agent.embeddings",
         "agent.llm",
         "agent.prompts",
         "agent.receptionist",

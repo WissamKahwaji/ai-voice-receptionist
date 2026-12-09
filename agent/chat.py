@@ -30,6 +30,7 @@ from livekit.agents.llm import ChatMessage
 
 from agent.clinic_api import build_clinic_api
 from agent.config import get_settings
+from agent.embeddings import build_embedder
 from agent.llm import build_llm
 from agent.receptionist import CallState, Receptionist, greeting, start_call
 
@@ -65,7 +66,9 @@ async def chat(*, quiet: bool) -> None:
         AgentSession[CallState](llm=model, userdata=state) as session,
     ):
         _print_events(session, quiet=quiet)
-        await session.start(Receptionist(api, instructions, greet=False))
+        await session.start(
+            Receptionist(api, instructions, greet=False, embedder=build_embedder(settings))
+        )
         await session.say(greeting(state))  # fixed text, no LLM call
         while True:
             try:

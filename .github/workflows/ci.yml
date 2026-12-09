@@ -32,6 +32,8 @@ jobs:
       - run: uv run pytest
       - name: Validate dataset (no database)
         run: uv run python -m ingest.seed --dry-run --quiet
+      - name: Pick knowledge-base passages (no network, no database)
+        run: uv run python -m ingest.kb --dry-run > /dev/null
 
   database:
     name: Migrate, seed, test the Clinic API

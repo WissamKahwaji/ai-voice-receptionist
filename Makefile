@@ -1,6 +1,6 @@
 # Short names for the commands you run every day. `make help` lists them.
 # Each target is one line, so you can always see (and learn) the real command.
-.PHONY: help install check fmt lint typecheck test test-db test-agent chat voice keyterms simulate testdb testdb-stop keys seed-check seed db-push
+.PHONY: help install check fmt lint typecheck test test-db test-agent chat voice keyterms simulate testdb testdb-stop keys seed-check seed db-push kb-check kb-check-quiet ingest-kb eval-retrieval
 
 help:            ## list commands
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -48,10 +48,22 @@ voice:           ## run the agent locally; talk to it from the Agent Console in 
 simulate:        ## audio simulations of whole calls (local worker + test DB; run make testdb first)
 	./scripts/simulate.sh
 
+eval-retrieval:  ## knowledge-base search hit rate on the test database (run make testdb first)
+	TEST_DATABASE_URL=$(TEST_DB_URL) uv run python -m evals.retrieval.run
+
+kb-check:        ## list the passages the knowledge base would store; no network or database
+	uv run python -m ingest.kb --dry-run
+
+kb-check-quiet:
+	@uv run python -m ingest.kb --dry-run > /dev/null
+
+ingest-kb:       ## embed changed passages + load the knowledge base into SUPABASE_DB_URL (real!)
+	uv run python -m ingest.kb
+
 keyterms:        ## rebuild agent/keyterms.json from the knowledge base
 	uv run python -m ingest.keyterms
 
-check: lint typecheck test seed-check  ## everything CI runs (except DB + Docker)
+check: lint typecheck test seed-check kb-check-quiet  ## everything CI runs (except DB + Docker)
 
 keys:            ## verify every cloud key in .env
 	uv run python scripts/check_keys.py

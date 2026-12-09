@@ -30,6 +30,7 @@ from typing import Any, Protocol
 import httpx
 
 from agent.config import Settings
+from agent.embeddings import to_pgvector
 
 logger = logging.getLogger("receptionist.clinic_api")
 
@@ -120,6 +121,17 @@ class ClinicAPI:
 
     async def list_services(self, category: str | None = None) -> dict[str, Any]:
         result: dict[str, Any] = await self._read("list_services", p_category=category)
+        return result
+
+    async def search_knowledge_base(
+        self, query: str, embedding: list[float] | None = None
+    ) -> dict[str, Any]:
+        """Hybrid search of the clinic's documents; keywords only when embedding is None."""
+        result: dict[str, Any] = await self._read(
+            "search_knowledge_base",
+            p_query=query,
+            p_embedding=None if embedding is None else to_pgvector(embedding),
+        )
         return result
 
     async def find_available_slots(

@@ -163,6 +163,25 @@ def test_browser_keys_cannot_call_the_api(conn: psycopg.Connection[Any]) -> None
         conn.execute("select public.get_call_context('DXB-DC-0001')")
 
 
+def test_only_keepalive_is_open_to_browser_keys(conn: psycopg.Connection[Any]) -> None:
+    """Every function in public and internal, including ones later migrations
+    add, is closed to anon and authenticated, except keepalive. A function
+    added without a revoke used to slip through (see the Phase 3 migration)."""
+    rows = conn.execute(
+        """
+        select n.nspname || '.' || p.proname, r.rolname
+          from pg_proc p
+          join pg_namespace n on n.oid = p.pronamespace
+          cross join pg_roles r
+         where n.nspname in ('public', 'internal')
+           and r.rolname in ('anon', 'authenticated')
+           and has_function_privilege(r.oid, p.oid, 'execute')
+         order by 1, 2
+        """
+    ).fetchall()
+    assert rows == [("public.keepalive", "anon")]
+
+
 def test_browser_keys_cannot_reach_helpers(conn: psycopg.Connection[Any]) -> None:
     conn.execute("set local role anon")
     with pytest.raises(psycopg.errors.InsufficientPrivilege):

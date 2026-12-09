@@ -19,6 +19,7 @@ from livekit.agents import AgentServer, AgentSession, ConversationItemAddedEvent
 
 from agent.clinic_api import ClinicAPI, SupabaseTransport, build_clinic_api
 from agent.config import Settings, get_settings
+from agent.embeddings import build_embedder
 from agent.llm import build_llm
 from agent.receptionist import CallState, Receptionist, start_call
 from agent.sql_transport import SqlTransport
@@ -47,7 +48,10 @@ async def entrypoint(ctx: JobContext) -> None:
         llm=build_llm(settings), userdata=state, **voice_session_kwargs(settings)
     )
     _log_turn_latency(session, call_id=state.call_id)
-    await session.start(agent=Receptionist(api, instructions), room=ctx.room)
+    embedder = build_embedder(settings)
+    if embedder is not None:
+        ctx.add_shutdown_callback(embedder.aclose)
+    await session.start(agent=Receptionist(api, instructions, embedder=embedder), room=ctx.room)
 
 
 def _clinic_api(

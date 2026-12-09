@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 import uuid
 from collections.abc import AsyncIterable
 from dataclasses import dataclass, field
@@ -36,6 +37,7 @@ from livekit.agents import Agent, AgentSession, ModelSettings, RunContext, ToolE
 
 from agent import prompts
 from agent.clinic_api import ClinicAPI, ClinicAPIError, ClinicAPIUnavailable
+from agent.embeddings import Embedder, EmbeddingError
 from agent.speech import speakable
 
 logger = logging.getLogger("receptionist")
@@ -295,10 +297,18 @@ def greeting(state: CallState) -> str:
 
 
 class Receptionist(Agent):
-    def __init__(self, api: ClinicAPI, instructions: str, *, greet: bool = True) -> None:
+    def __init__(
+        self,
+        api: ClinicAPI,
+        instructions: str,
+        *,
+        greet: bool = True,
+        embedder: Embedder | None = None,
+    ) -> None:
         super().__init__(instructions=instructions)
         self._clinic = api
         self._greet = greet
+        self._embedder = embedder  # None: the knowledge base is searched by keywords only
 
     async def on_enter(self) -> None:
         if self._greet:
@@ -340,6 +350,44 @@ class Receptionist(Agent):
             category: Narrow the list to one category when you know it.
         """
         return _json(await _api(self._clinic.list_services(category)))
+
+    @function_tool
+    async def search_knowledge_base(self, context: RunContext[CallState], question: str) -> str:
+        """Search the clinic's documents for questions the other tools don't answer: care
+        after a treatment (filling, extraction, whitening, implant), children, sedation and
+        anxious patients, what a treatment involves, a dentist's background, a knocked-out
+        tooth, late arrival, records and complaints. Answer only from the passages returned.
+        Never use it for prices, opening hours, insurers or free times: the other tools have
+        those, exactly.
+
+        Args:
+            question: The caller's question as one full, plain sentence, for example
+                "Can I eat straight after a filling?".
+        """
+        started = time.perf_counter()
+        embedding = None
+        if self._embedder is not None:
+            try:
+                embedding = await self._embedder.embed_query(question)
+            except EmbeddingError as exc:
+                # A slow or failing embedding service must not leave the caller in
+                # silence: keyword search alone still finds most answers.
+                logger.warning("kb embedding failed, searching by keywords only: %s", exc)
+        res = await _api(self._clinic.search_knowledge_base(question, embedding))
+        logger.info(
+            "kb search",
+            extra={
+                "mode": res.get("search"),
+                "ms": round((time.perf_counter() - started) * 1000),
+                "sources": [r["source_id"] for r in res.get("results", [])],
+            },
+        )
+        # The model gets the passages and their ids; scores are for logs and evals.
+        passages = [
+            {"source": r["source_id"], "title": r["title"], "text": r["text"]}
+            for r in res.get("results", [])
+        ]
+        return _json({"passages": passages})
 
     # ---- availability and booking -----------------------------------------
 

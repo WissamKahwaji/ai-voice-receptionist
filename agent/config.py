@@ -65,6 +65,9 @@ class Settings(BaseSettings):
     groq_fallback_model: str = "openai/gpt-oss-120b"
     google_api_key: SecretStr | None = None  # Gemini (AI Studio) key
     gemini_model: str = "gemini-3.8-flash"
+    # Knowledge-base embeddings (ADR-016), same Google key, separate free quota.
+    # The database stores 768 numbers per passage: a model change needs a re-ingest.
+    embedding_model: str = "gemini-embedding-001"
 
     # --- Supabase (Postgres + Clinic API) ------------------------------------
     supabase_url: AnyHttpUrl | None = None

@@ -31,4 +31,7 @@ for f in supabase/migrations/*.sql; do
   psql_ -d app < "$f"
 done
 SUPABASE_DB_URL="$URL" uv run python -m ingest.seed --quiet
+# The knowledge base: embeddings come from .cache/ after the first run (no API
+# calls). Not fatal: the Clinic API tests don't need it; simulations do.
+SUPABASE_DB_URL="$URL" uv run python -m ingest.kb | tail -1 || echo "Knowledge base NOT loaded (see above)."
 echo "Test database ready: $URL"
