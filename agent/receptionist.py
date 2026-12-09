@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import uuid
 from collections.abc import AsyncIterable
 from dataclasses import dataclass, field
@@ -123,6 +124,33 @@ def _parse_date(value: str, name: str) -> date:
         return date.fromisoformat(value.strip())
     except ValueError:
         raise ToolError(f"{name} must be a calendar date as YYYY-MM-DD, got {value!r}.") from None
+
+
+_UAE_PHONE = re.compile(r"^(?:00971|971|0)(\d{8,9})$")
+
+
+def _uae_phone(value: str) -> str:
+    """The number as the clinic stores it (+971...), or a ToolError the model can act on.
+
+    Mirrors internal.normalize_uae_phone in the database, so a number that passes here is
+    never rejected at confirm time, after the caller has already agreed to the read-back.
+    Speech recognition drops digits when a caller pauses mid-number, so this check runs
+    while the caller is still giving details.
+    """
+    digits = re.sub(r"\D", "", value or "")
+    match = _UAE_PHONE.match(digits)
+    if match is None:
+        raise ToolError(
+            f"{value!r} is not a complete UAE number ({len(digits)} digits heard). A UAE mobile "
+            "is 10 digits starting 05, like 050 123 4567. Read back the digits you heard and ask "
+            "the caller to say the whole number again."
+        )
+    return "+971" + match.group(1)
+
+
+def _local(phone: str) -> str:
+    """+971501234567 -> 0501234567: how a UAE caller expects to hear their number."""
+    return "0" + phone.removeprefix("+971")
 
 
 def _latest_user_message_id(session: AgentSession[Any]) -> str | None:
@@ -302,6 +330,7 @@ class Receptionist(Agent):
         slot = state.offered_slots.get(slot_id.strip())
         if slot is None:
             raise ToolError("Unknown slot_id. Only use a slot_id returned by find_available_slots.")
+        phone = _uae_phone(mobile_number)
         dob = _parse_date(date_of_birth, "date_of_birth")
         state.pending = PendingAction(
             kind="book",
@@ -309,13 +338,13 @@ class Receptionist(Agent):
                 "slot_id": slot["slot_id"],
                 "service_code": slot["service_code"],
                 "patient_name": patient_full_name,
-                "patient_phone": mobile_number,
+                "patient_phone": phone,
                 "date_of_birth": dob,
             },
             read_back={
                 **_slot_summary(slot),
                 "patient": patient_full_name,
-                "mobile": mobile_number,
+                "mobile": _local(phone),
                 "date_of_birth": dob.isoformat(),
             },
             prepared_after_message=_latest_user_message_id(context.session),

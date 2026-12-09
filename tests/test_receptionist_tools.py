@@ -113,6 +113,7 @@ async def test_booking_waits_for_the_callers_answer() -> None:
     convo.caller_says("yes, that's right")
     booked = json.loads(await agent.confirm_pending_action(convo))
     assert booked["result"] == "BOOKED"
+    assert transport.calls[-1][1]["p_patient_phone"] == "+971501234567"  # stored in one format
     fn, params = transport.calls[-1]
     assert fn == "book_appointment"
     assert params["p_service_code"] == "SV-001"  # from the offered slot, not the model
@@ -213,3 +214,34 @@ async def test_bad_dates_are_caught_before_the_api() -> None:
     with pytest.raises(ToolError, match="YYYY-MM-DD"):
         await agent.find_available_slots(convo, "SV-001", "next Tuesday")
     assert transport.calls == []
+
+
+@pytest.mark.parametrize(
+    ("heard", "read_back"),
+    [
+        ("050 123 4567", "0501234567"),
+        ("0501234567", "0501234567"),
+        ("+971 50 123 4567", "0501234567"),
+        ("00971501234567", "0501234567"),
+        ("04 123 4567", "041234567"),  # landline
+    ],
+)
+async def test_booking_accepts_uae_numbers_in_any_format(heard: str, read_back: str) -> None:
+    agent, _, convo = _setup({"find_available_slots": SLOTS_ANSWER})
+    await _offer_slot(agent, convo)
+    out = json.loads(
+        await agent.book_appointment(convo, SLOT["slot_id"], "Sara Ali", heard, "1990-05-17")
+    )
+    assert out["read_back"]["mobile"] == read_back
+
+
+@pytest.mark.parametrize("heard", ["050 123", "5080543", "050 123 4567 89", "", "unknown"])
+async def test_an_incomplete_number_is_caught_before_the_read_back(heard: str) -> None:
+    # Speech recognition can drop digits (a pause mid-number ends the turn). Catch it while
+    # the caller is still giving details, not after they've agreed to the read-back.
+    agent, transport, convo = _setup({"find_available_slots": SLOTS_ANSWER})
+    await _offer_slot(agent, convo)
+    with pytest.raises(ToolError, match="not a complete UAE number"):
+        await agent.book_appointment(convo, SLOT["slot_id"], "Sara Ali", heard, "1990-05-17")
+    assert convo.userdata.pending is None
+    assert [fn for fn, _ in transport.calls] == ["find_available_slots"]

@@ -55,9 +55,12 @@ def build_stt(settings: Settings) -> deepgram.STT:
         language=settings.deepgram_stt_language,
         api_key=_deepgram_key(settings),
         keyterm=keyterms(settings.clinic_external_id),
-        # "zero five zero one two three..." -> "0501234567": phone numbers and
-        # dates of birth arrive as digits, which our tools expect.
         smart_format=True,
+        # "zero five six two..." -> "0562...". smart_format alone left live
+        # transcripts as words (no_delay=True doesn't wait for the whole number),
+        # and the LLM then turned ten spoken digits into eleven. Digits in, digits
+        # copied; never ask a language model to transcribe numbers.
+        numerals=True,
         # Opt out of Deepgram training on our callers' audio (design §14).
         mip_opt_out=True,
     )
@@ -75,9 +78,12 @@ def turn_handling() -> TurnHandlingOptions:
     return TurnHandlingOptions(
         turn_detection=inference.TurnDetector(),
         interruption={"min_duration": 0.5, "resume_false_interruption": True},
-        # Start the LLM on the interim transcript when the turn is probably over;
-        # thrown away if the caller keeps talking. Saves 100-300 ms on most turns.
-        preemptive_generation={"enabled": True},
+        # Off: preemptive generation starts the LLM before the turn is confirmed and
+        # retries up to 3 times per turn. Each request is ~5K tokens and Groq's free
+        # tier allows 8K tokens/min per model, so the discarded guesses used up the
+        # budget the real replies needed (9 s waits in the first cloud call).
+        # Turn it back on once the LLM has headroom: it saves 100-300 ms a turn.
+        preemptive_generation={"enabled": False},
     )
 
 
