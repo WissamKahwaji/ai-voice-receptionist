@@ -21,15 +21,16 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-install-project
 
 # 2) Then our code (changes often, so it goes last).
-COPY README.md ./
-COPY agent/ agent/
-COPY ingest/ ingest/
+COPY --chown=appuser:appuser README.md ./
+COPY --chown=appuser:appuser agent/ agent/
+COPY --chown=appuser:appuser ingest/ ingest/
 RUN uv sync --locked --no-dev
 
 # No model downloads needed: the VAD and the local fallback turn detector ship
 # inside the livekit-agents wheel, and the agent server preloads them once.
 
-RUN chown -R appuser:appuser /app
+# No `chown -R /app`: the app only needs to READ its files, and a chown layer
+# would copy the whole virtualenv again (it doubled the image size).
 USER appuser
 ENV PATH="/app/.venv/bin:$PATH"
 
