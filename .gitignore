@@ -32,3 +32,6 @@ supabase/.env
 .vscode/*
 !.vscode/settings.json
 !.vscode/extensions.json
+
+# --- Project docs: kept on this Mac only, not on GitHub (Wesam, 2026-12-09) ----
+docs/
