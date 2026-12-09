@@ -584,8 +584,9 @@ class Receptionist(Agent):
         those, exactly.
 
         Args:
-            question: The caller's question as one full, plain sentence, for example
-                "Can I eat straight after a filling?".
+            question: The caller's question in English as one full, plain sentence, for
+                example "Can I eat straight after a filling?". Translate an Arabic question:
+                the clinic's documents are in English (60 passages, 5 in Arabic).
         """
         started = time.perf_counter()
         embedding = None
