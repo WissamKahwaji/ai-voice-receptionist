@@ -539,3 +539,25 @@ async def test_the_price_list_is_a_compact_table_by_category() -> None:
     ]
     agent, _, convo = _setup({"list_services": {"error": "UNKNOWN_CATEGORY"}})
     assert json.loads(await agent.list_services(convo)) == {"error": "UNKNOWN_CATEGORY"}
+
+
+async def test_the_daily_booking_limit_stops_further_tries_for_that_number() -> None:
+    agent, transport, convo = _setup(
+        {
+            "find_available_slots": SLOTS_ANSWER,
+            "book_appointment": {"error": "BOOKING_LIMIT", "hint": "from the database"},
+        }
+    )
+    await _offer_slot(agent, convo)
+    await agent.book_appointment(convo, SLOT["slot_id"], "Sara Ali", "050 123 4567", "1990-05-17")
+    convo.agent_says("Sara Ali, 1 PM Wednesday, 050 123 4567. Shall I book it?")
+    convo.caller_says("yes")
+    out = json.loads(await agent.confirm_pending_action(convo))
+    assert out["error"] == "BOOKING_LIMIT"
+    assert "whatever the time" in out["hint"]  # the model must not try other times
+    assert convo.userdata.pending is None
+    with pytest.raises(ToolError, match="daily limit"):
+        await agent.book_appointment(
+            convo, SLOT["slot_id"], "Sara Ali", "050 123 4567", "1990-05-17"
+        )
+    assert [fn for fn, _ in transport.calls].count("book_appointment") == 1

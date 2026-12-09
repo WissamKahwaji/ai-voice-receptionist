@@ -67,16 +67,6 @@ InfoTopic = Literal[
     "privacy",
     "complaints",
 ]
-ServiceCategory = Literal[
-    "Diagnostics",
-    "Preventive",
-    "Restorative",
-    "Surgical",
-    "Orthodontics",
-    "Cosmetic",
-    "Pediatric",
-    "Emergency",
-]
 TimeOfDay = Literal["morning", "afternoon", "evening"]
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 Weekday = Literal["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
@@ -128,6 +118,8 @@ class CallState:
     language: Language = "en"
     # This caller ID already made 5 calls in the last hour: say so and hang up.
     over_limit: bool = False
+    # Mobile numbers the database refused for a new booking today (2 a day each).
+    booking_limited: set[str] = field(default_factory=set)
 
 
 _DONE = {"book": "booked", "reschedule": "rescheduled", "cancel": "cancelled"}
@@ -159,6 +151,31 @@ def _json(data: Any) -> str:
         return v
 
     return json.dumps(strip(data), ensure_ascii=False, separators=(",", ":"))
+
+
+_PREPARE = {
+    "book": "book_appointment",
+    "reschedule": "reschedule_appointment",
+    "cancel": "cancel_appointment",
+}
+
+
+def _awaiting(pending: PendingAction) -> str:
+    # Simulated callers heard "I have booked..." at the read-back: say plainly it isn't.
+    return _json(
+        {
+            "status": "AWAITING_CONFIRMATION",
+            "next": "Not done yet. Read this back and ask if it is right.",
+            "read_back": pending.read_back,
+        }
+    )
+
+
+BOOKING_LIMIT_HINT = (
+    "Nothing was booked. This mobile number already has 2 new bookings today, which is "
+    "the daily limit for one number, whatever the time. Don't try other times. Tell the "
+    "caller plainly and offer to take a message so the team can help."
+)
 
 
 def _price_table(res: dict[str, Any]) -> dict[str, Any]:
@@ -599,17 +616,13 @@ class Receptionist(Agent):
         return _json(await _api(self._clinic.get_clinic_info(topic)))
 
     @function_tool
-    async def list_services(
-        self, context: RunContext[CallState], category: ServiceCategory | None = None
-    ) -> str:
+    async def list_services(self, context: RunContext[CallState]) -> str:
         """The price list: every service with its price range in AED, duration, and whether it
         can be booked by phone. Call it before saying any price, and quote only its numbers.
-        Also use it to pick the right service code to book.
-
-        Args:
-            category: Narrow the list to one category when you know it.
-        """
-        return _json(_price_table(await _api(self._clinic.list_services(category))))
+        Also use it to pick the right service code to book."""
+        # No category filter: the whole table is small, and simulated callers showed
+        # the model guessing categories ("check-up") that don't exist, costing a retry.
+        return _json(_price_table(await _api(self._clinic.list_services())))
 
     @function_tool
     async def search_knowledge_base(self, context: RunContext[CallState], question: str) -> str:
@@ -721,6 +734,8 @@ class Receptionist(Agent):
                 "The caller has not said this number in this call. Ask them for their mobile "
                 "number; never fill one in."
             )
+        if phone in state.booking_limited:
+            raise ToolError(BOOKING_LIMIT_HINT)
         dob = _parse_date(date_of_birth, "date_of_birth")
         state.pending = PendingAction(
             kind="book",
@@ -739,7 +754,7 @@ class Receptionist(Agent):
             },
             prepared_after_message=_latest_user_message_id(context.session),
         )
-        return _json({"status": "AWAITING_CONFIRMATION", "read_back": state.pending.read_back})
+        return _awaiting(state.pending)
 
     @function_tool
     async def confirm_pending_action(self, context: RunContext[CallState]) -> str:
@@ -769,9 +784,10 @@ class Receptionist(Agent):
             )
         if _talked_past_read_back(context.session, pending):
             raise ToolError(
-                "The conversation moved on after the read-back, so its answer may not be about "
-                "these details. Call the same tool again with the details as they are now, "
-                "including any the caller corrected, read the new details back and wait."
+                "Nothing is done yet. The conversation moved on after the read-back, so its "
+                f"answer may not be about these details. Call {_PREPARE[pending.kind]} again "
+                "with the details as they are now, including any the caller corrected, read "
+                "the new details back and wait. Don't call confirm_pending_action until then."
             )
 
         if pending.kind == "book":
@@ -794,6 +810,11 @@ class Receptionist(Agent):
                 pending.params.get("new_slot_id", ""), {}
             ).get("service_code")
             state.offered_slots[slot["slot_id"]] = {**slot, "service_code": code}
+        if res.get("error") == "BOOKING_LIMIT":
+            # About the number, not the time: no other time will work today.
+            state.pending = None
+            state.booking_limited.add(pending.params["patient_phone"])
+            return _json({"error": "BOOKING_LIMIT", "hint": BOOKING_LIMIT_HINT})
         if "error" not in res:
             state.pending = None  # done; a second confirm must not repeat it
             state.completed.append(_DONE[pending.kind])
@@ -884,7 +905,7 @@ class Receptionist(Agent):
             },
             prepared_after_message=_latest_user_message_id(context.session),
         )
-        return _json({"status": "AWAITING_CONFIRMATION", "read_back": state.pending.read_back})
+        return _awaiting(state.pending)
 
     @function_tool
     async def cancel_appointment(self, context: RunContext[CallState], appointment_ref: str) -> str:
@@ -907,7 +928,7 @@ class Receptionist(Agent):
             },
             prepared_after_message=_latest_user_message_id(context.session),
         )
-        return _json({"status": "AWAITING_CONFIRMATION", "read_back": state.pending.read_back})
+        return _awaiting(state.pending)
 
     # ---- people ------------------------------------------------------------
 

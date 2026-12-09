@@ -39,6 +39,13 @@ async def main(db_url: str) -> None:
     if host not in {"localhost", "127.0.0.1"}:
         sys.exit(f"refusing to write fixtures to {host}: test database only")
     with psycopg.connect(db_url, autocommit=True) as conn:
+        # Bookings simulated callers made in earlier runs: cancelled, so a new run
+        # starts with free times and under the 2-new-bookings-a-day limit per number.
+        conn.execute(
+            "update public.appointments set status = 'cancelled'"
+            " where call_id is not null and status in ('booked', 'confirmed')"
+            " and upper(during) > now()"
+        )
         conn.execute(
             "update public.appointments a set status = 'cancelled' from public.patients p"
             " where p.id = a.patient_id and p.phone_e164 = any(%s)"

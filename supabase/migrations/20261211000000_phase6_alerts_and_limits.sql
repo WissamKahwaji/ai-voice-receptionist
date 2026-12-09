@@ -146,7 +146,7 @@ begin
        and a.status in ('booked', 'confirmed');
     if v_today >= 2 then
       return jsonb_build_object('error', 'BOOKING_LIMIT',
-        'hint', 'This number already has 2 new bookings today. Offer to take a message for the team.');
+        'hint', 'Nothing was booked: this mobile number already has 2 new bookings today, the daily limit for one number. Offer to take a message.');
     end if;
   end if;
   return internal.book_appointment_core(p_clinic, p_slot_id, p_service_code, p_patient_name,
