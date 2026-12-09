@@ -148,6 +148,32 @@ def _uae_phone(value: str) -> str:
     return "+971" + match.group(1)
 
 
+def _caller_said(session: AgentSession[Any], phone: str) -> bool:
+    """Did these digits come from the caller? Joined across messages, because a pause
+    mid-number splits it into two turns. A provenance check, not intent: the model
+    still decides what the caller meant."""
+    said = "".join(
+        re.sub(r"\D", "", item.text_content or "")
+        for item in session.history.items
+        if item.type == "message" and item.role == "user"
+    )
+    return phone.removeprefix("+971") in said
+
+
+def _heard_read_back(session: AgentSession[Any], pending: PendingAction) -> bool:
+    """True if, after the action was prepared, the agent finished speaking (not cut off)
+    and the caller spoke after that. Only then can their reply be an answer to it."""
+    items = [i for i in session.history.items if i.type == "message"]
+    start = next((n + 1 for n, i in enumerate(items) if i.id == pending.prepared_after_message), 0)
+    spoke = False
+    for item in items[start:]:
+        if item.role == "assistant" and not item.interrupted:
+            spoke = True
+        elif item.role == "user" and spoke:
+            return True
+    return False
+
+
 def _local(phone: str) -> str:
     """+971501234567 -> 0501234567: how a UAE caller expects to hear their number."""
     return "0" + phone.removeprefix("+971")
@@ -331,6 +357,11 @@ class Receptionist(Agent):
         if slot is None:
             raise ToolError("Unknown slot_id. Only use a slot_id returned by find_available_slots.")
         phone = _uae_phone(mobile_number)
+        if not _caller_said(context.session, phone):
+            raise ToolError(
+                "The caller has not said this number in this call. Ask them for their mobile "
+                "number; never fill one in."
+            )
         dob = _parse_date(date_of_birth, "date_of_birth")
         state.pending = PendingAction(
             kind="book",
@@ -363,6 +394,11 @@ class Receptionist(Agent):
             raise ToolError(
                 "The caller has not answered since the details were prepared. "
                 "Read the details back and wait for their reply."
+            )
+        if not _heard_read_back(context.session, pending):
+            raise ToolError(
+                "The caller has not heard the details yet: your read-back was not spoken in "
+                "full. Read them back now and wait for their answer."
             )
 
         if pending.kind == "book":

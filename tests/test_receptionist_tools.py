@@ -62,11 +62,23 @@ class Conversation:
         self.userdata = state
         self._items: list[Any] = []
         self.session = SimpleNamespace(history=SimpleNamespace(items=self._items))
-        self.caller_says("hello")
+        self.caller_says("hello, it's Sara Ali, my mobile is 050 123 4567")
 
     def caller_says(self, text: str) -> None:
+        self._say("user", text)
+
+    def agent_says(self, text: str, *, interrupted: bool = False) -> None:
+        self._say("assistant", text, interrupted=interrupted)
+
+    def _say(self, role: str, text: str, *, interrupted: bool = False) -> None:
         self._items.append(
-            SimpleNamespace(type="message", role="user", id=f"msg_{len(self._items)}", text=text)
+            SimpleNamespace(
+                type="message",
+                role=role,
+                id=f"msg_{len(self._items)}",
+                text_content=text,
+                interrupted=interrupted,
+            )
         )
 
 
@@ -110,6 +122,7 @@ async def test_booking_waits_for_the_callers_answer() -> None:
         await agent.confirm_pending_action(convo)
     assert [fn for fn, _ in transport.calls] == ["find_available_slots"]  # nothing written
 
+    convo.agent_says("Sara Ali, 1 PM Wednesday, 050 123 4567. Shall I book it?")
     convo.caller_says("yes, that's right")
     booked = json.loads(await agent.confirm_pending_action(convo))
     assert booked["result"] == "BOOKED"
@@ -133,6 +146,7 @@ async def test_slot_taken_keeps_the_action_and_offers_alternatives() -> None:
     )
     await _offer_slot(agent, convo)
     await agent.book_appointment(convo, SLOT["slot_id"], "Sara Ali", "0501234567", "1990-05-17")
+    convo.agent_says("Shall I book it?")
     convo.caller_says("yes")
     out = json.loads(await agent.confirm_pending_action(convo))
     assert out["error"] == "SLOT_TAKEN"
@@ -182,6 +196,7 @@ async def test_cancel_sends_the_real_id_behind_the_ref() -> None:
     convo.userdata.patient_token = "tok"
     await agent.list_my_appointments(convo)
     await agent.cancel_appointment(convo, "a1")
+    convo.agent_says("Cancel your 1 PM on Wednesday?")
     convo.caller_says("yes please cancel")
     out = json.loads(await agent.confirm_pending_action(convo))
     assert out == {"result": "CANCELLED"}  # uuid stripped from what the model sees
@@ -229,6 +244,7 @@ async def test_bad_dates_are_caught_before_the_api() -> None:
 async def test_booking_accepts_uae_numbers_in_any_format(heard: str, read_back: str) -> None:
     agent, _, convo = _setup({"find_available_slots": SLOTS_ANSWER})
     await _offer_slot(agent, convo)
+    convo.caller_says(f"my number is {heard}")
     out = json.loads(
         await agent.book_appointment(convo, SLOT["slot_id"], "Sara Ali", heard, "1990-05-17")
     )
@@ -244,4 +260,43 @@ async def test_an_incomplete_number_is_caught_before_the_read_back(heard: str) -
     with pytest.raises(ToolError, match="not a complete UAE number"):
         await agent.book_appointment(convo, SLOT["slot_id"], "Sara Ali", heard, "1990-05-17")
     assert convo.userdata.pending is None
+    assert [fn for fn, _ in transport.calls] == ["find_available_slots"]
+
+
+async def test_a_number_the_caller_never_said_is_refused() -> None:
+    # First cloud call: the model booked "John Doe, 0501234567" before the caller had
+    # given any details. A number has to come from the caller's own words.
+    agent, _, convo = _setup({"find_available_slots": SLOTS_ANSWER})
+    await _offer_slot(agent, convo)
+    with pytest.raises(ToolError, match="caller has not said"):
+        await agent.book_appointment(convo, SLOT["slot_id"], "Sara Ali", "0559876543", "1990-05-17")
+    assert convo.userdata.pending is None
+
+
+async def test_a_number_split_across_two_caller_messages_counts() -> None:
+    agent, _, convo = _setup({"find_available_slots": SLOTS_ANSWER})
+    await _offer_slot(agent, convo)
+    convo.caller_says("my phone number is 0 5 4")
+    convo.caller_says("2 4 5 1 8 7 4. And my date of birth is")
+    out = json.loads(
+        await agent.book_appointment(convo, SLOT["slot_id"], "Sara Ali", "0542451874", "1990-05-17")
+    )
+    assert out["read_back"]["mobile"] == "0542451874"
+
+
+async def test_confirming_needs_a_read_back_the_caller_actually_heard() -> None:
+    # Second cloud call: the read-back never played (the LLM was rate-limited), the caller
+    # said "okay, I gave you my details", and the model booked. A reply only counts after
+    # the agent finished speaking to them.
+    agent, transport, convo = _setup({"find_available_slots": SLOTS_ANSWER})
+    await _offer_slot(agent, convo)
+    await agent.book_appointment(convo, SLOT["slot_id"], "Sara Ali", "0501234567", "1990-05-17")
+    convo.caller_says("okay, I gave you the name and phone and date of birth")
+    with pytest.raises(ToolError, match="not heard the details"):
+        await agent.confirm_pending_action(convo)
+
+    convo.agent_says("Sara Ali on Wednesday at", interrupted=True)  # cut off mid read-back
+    convo.caller_says("yes")
+    with pytest.raises(ToolError, match="not heard the details"):
+        await agent.confirm_pending_action(convo)
     assert [fn for fn, _ in transport.calls] == ["find_available_slots"]
