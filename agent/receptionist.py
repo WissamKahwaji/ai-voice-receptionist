@@ -111,10 +111,12 @@ class CallState:
     # The read-back of each write the API confirmed: what a simulation grades
     # the call on (did it book the slot the caller chose?).
     receipts: list[dict[str, Any]] = field(default_factory=list)
+    # Seconds from the caller finishing to the agent's voice starting, per reply.
+    reply_latencies: list[float] = field(default_factory=list)
 
 
 _DONE = {"book": "booked", "reschedule": "rescheduled", "cancel": "cancelled"}
-_OUTCOME_ORDER = ("booked", "rescheduled", "cancelled", "message")
+_OUTCOME_ORDER = ("booked", "rescheduled", "cancelled", "handoff", "message")
 
 
 def call_outcome(state: CallState, caller_turns: int) -> str:
@@ -237,6 +239,23 @@ def _heard_read_back(session: AgentSession[Any], pending: PendingAction) -> bool
     return False
 
 
+def _read_back_said_number(session: AgentSession[Any], pending: PendingAction) -> bool:
+    """For a booking: did the agent's read-back contain the mobile number we will store,
+    digit for digit, leading zero included? In the Phase 4 runs the model read
+    0507771243 as "five zero seven seven seven..." and the caller agreed to a number
+    with a digit missing. What the caller heard must be what gets written."""
+    mobile = pending.read_back.get("mobile") if pending.kind == "book" else None
+    if not mobile:
+        return True
+    items = [i for i in session.history.items if i.type == "message"]
+    start = next((n + 1 for n, i in enumerate(items) if i.id == pending.prepared_after_message), 0)
+    return any(
+        mobile in _digits_spoken(item.text_content or "")
+        for item in items[start:]
+        if item.role == "assistant" and not item.interrupted
+    )
+
+
 def _talked_past_read_back(session: AgentSession[Any], pending: PendingAction) -> bool:
     """True if the agent spoke again after the caller's first reply to the read-back.
 
@@ -349,8 +368,10 @@ class Receptionist(Agent):
         *,
         greet: bool = True,
         embedder: Embedder | None = None,
+        extra_tools: list[Any] | None = None,
     ) -> None:
-        super().__init__(instructions=instructions)
+        # extra_tools: tools that exist only when configured (transfer_to_staff).
+        super().__init__(instructions=instructions, tools=extra_tools or [])
         self._clinic = api
         self._greet = greet
         self._embedder = embedder  # None: the knowledge base is searched by keywords only
@@ -544,6 +565,13 @@ class Receptionist(Agent):
                 "The caller has not heard the details yet: your read-back was not spoken in "
                 "full. Read them back now and wait for their answer."
             )
+        if not _read_back_said_number(context.session, pending):
+            mobile = pending.read_back["mobile"]
+            raise ToolError(
+                "Nothing is done yet: your read-back did not say the mobile number exactly. "
+                f"Read the details back again, writing the number as digits: {mobile[:3]} "
+                f"{mobile[3:6]} {mobile[6:]}, including the leading zero. Then wait for the reply."
+            )
         if _talked_past_read_back(context.session, pending):
             raise ToolError(
                 "The conversation moved on after the read-back, so its answer may not be about "
@@ -723,7 +751,12 @@ class Receptionist(Agent):
 
 
 async def start_call(
-    api: ClinicAPI, *, channel: str, caller_number: str | None = None, room: str | None = None
+    api: ClinicAPI,
+    *,
+    channel: str,
+    caller_number: str | None = None,
+    room: str | None = None,
+    caller_hash: str | None = None,
 ) -> tuple[CallState, str]:
     """Create the per-call state and the rendered instructions.
 
@@ -736,7 +769,8 @@ async def start_call(
     try:
         context = await api.get_call_context()
         state.clinic_name = context["clinic_name"]
-        state.call_id = await api.start_call(channel, caller_number, room)
+        # The call record gets the hash, never the number (agent/telephony.py).
+        state.call_id = await api.start_call(channel, caller_hash, room)
     except ClinicAPIError as exc:
         logger.error("call starting without clinic context: %s", exc)
     instructions = prompts.render(prompt_values(context, caller_number))

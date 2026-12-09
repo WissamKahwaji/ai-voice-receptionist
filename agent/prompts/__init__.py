@@ -15,7 +15,7 @@ PROMPTS_DIR = Path(__file__).parent
 
 # Bump when the receptionist prompt changes behaviour; it is logged with every
 # call so a change in eval scores can be traced to a prompt version.
-RECEPTIONIST_VERSION = "receptionist.v5"
+RECEPTIONIST_VERSION = "receptionist.v6"
 
 
 def load(name: str = RECEPTIONIST_VERSION) -> Template:

@@ -180,3 +180,11 @@ async def test_a_failed_record_never_crashes_the_call() -> None:
     await _record_call_end(_Api(fail=True), _session("user"), CallState(call_id="c1"))  # type: ignore[arg-type]
     # No call id (the Clinic API was down at the start): nothing to update.
     await _record_call_end(_Api(), _session(), CallState())  # type: ignore[arg-type]
+
+
+def test_latency_summary_in_ms() -> None:
+    from agent.costs import latency_summary
+
+    assert latency_summary([]) == {}
+    out = latency_summary([1.0, 2.0, 3.0, 4.0, 10.0])
+    assert out == {"replies": 5, "e2e_p50_ms": 3000, "e2e_p95_ms": 10000}

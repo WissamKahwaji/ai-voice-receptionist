@@ -1,6 +1,6 @@
 # Short names for the commands you run every day. `make help` lists them.
 # Each target is one line, so you can always see (and learn) the real command.
-.PHONY: help install check fmt lint typecheck test test-db test-agent chat voice keyterms simulate testdb testdb-stop keys seed-check seed db-push kb-check kb-check-quiet ingest-kb eval-retrieval eval-suite eval-report
+.PHONY: help install check fmt lint typecheck test test-db test-agent chat voice keyterms simulate testdb testdb-stop keys seed-check seed db-push kb-check kb-check-quiet ingest-kb eval-retrieval eval-suite eval-report calls-report
 
 help:            ## list commands
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -53,6 +53,9 @@ eval-suite:      ## the launch-threshold simulations, text mode (~60 of 350 mont
 
 eval-report:     ## launch-threshold table from finished runs: make eval-report RUNS="SR_... SR_..."
 	uv run python -m evals.report $(RUNS)
+
+calls-report:    ## recent real calls: channel, outcome, reply latency, cost (read-only)
+	uv run python -m evals.calls_report
 
 eval-retrieval:  ## knowledge-base search hit rate on the test database (run make testdb first)
 	TEST_DATABASE_URL=$(TEST_DB_URL) uv run python -m evals.retrieval.run

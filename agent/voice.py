@@ -82,7 +82,14 @@ def turn_handling() -> TurnHandlingOptions:
         # thrown away if the caller keeps talking. Saves 100-300 ms a turn. It was
         # off while Groq's free 8K tokens/min was the primary LLM (discarded ~5K-token
         # guesses starved real replies); LiveKit Inference has no per-minute cap.
-        preemptive_generation={"enabled": True},
+        # Phase 4 measured 2.4 s heard latency (p50): about 0.35 s of it is TTS
+        # starting, so the voice is also prepared early; a discarded guess only costs
+        # TTS characters (Deepgram credit), never a wrong word, since it's dropped
+        # unless the turn is confirmed.
+        preemptive_generation={"enabled": True, "preemptive_tts": True},
+        # "dynamic" learns this caller's pauses instead of always waiting the same
+        # 0.5 s. Phase 4 measured 0 cut-offs in 32 caller turns, so there is room.
+        endpointing={"mode": "dynamic", "min_delay": 0.4, "max_delay": 3.0},
     )
 
 

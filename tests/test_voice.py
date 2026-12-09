@@ -31,6 +31,8 @@ def test_session_gets_deepgram_ears_and_voice_and_the_turn_detector() -> None:
     assert handling["interruption"]["min_duration"] == 0.5  # a cough doesn't stop the agent
     assert kwargs["stt"]._opts.numerals  # digits reach the LLM as digits, not words
     assert handling["preemptive_generation"]["enabled"] is True
+    assert handling["preemptive_generation"]["preemptive_tts"] is True  # latency, Phase 5
+    assert handling["endpointing"]["mode"] == "dynamic"
 
 
 def test_no_deepgram_key_is_a_clear_error() -> None:

@@ -82,6 +82,13 @@ class Settings(BaseSettings):
     # personal data and Langfuse is outside the UAE (design §14). Timings and
     # token counts are always sent.
     trace_content: bool = False
+    # Key for hashing caller numbers before they're stored (agent/telephony.py).
+    # Without it, phone calls are stored with no caller id at all.
+    caller_hash_key: SecretStr | None = None
+    # Warm transfer to a person (agent/handoff.py). Both empty (the free setup):
+    # no transfer tool, and the agent takes a message instead.
+    staff_transfer_number: str | None = None
+    sip_outbound_trunk_id: str | None = None
 
     def missing(self, *names: str) -> list[str]:
         """Return the env var names (upper case) among `names` that are unset.

@@ -63,3 +63,17 @@ def summarize(usages: list[ModelUsage]) -> tuple[dict[str, Any], float]:
                 cost += u.characters_count / 1000 * price
     totals["stt_seconds"] = round(totals["stt_seconds"], 1)
     return {**totals, "models": sorted(set(models))}, round(cost, 6)
+
+
+def latency_summary(latencies: list[float]) -> dict[str, Any]:
+    """p50/p95 reply latency in ms (nearest rank), for comparing phone and browser calls."""
+    if not latencies:
+        return {}
+    ordered = sorted(latencies)
+
+    def rank(q: float) -> int:
+        return round(
+            ordered[min(len(ordered) - 1, max(0, round(q * len(ordered) + 0.5) - 1))] * 1000
+        )
+
+    return {"replies": len(ordered), "e2e_p50_ms": rank(0.5), "e2e_p95_ms": rank(0.95)}

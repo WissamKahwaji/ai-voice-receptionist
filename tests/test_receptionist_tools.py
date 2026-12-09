@@ -146,7 +146,7 @@ async def test_slot_taken_keeps_the_action_and_offers_alternatives() -> None:
     )
     await _offer_slot(agent, convo)
     await agent.book_appointment(convo, SLOT["slot_id"], "Sara Ali", "0501234567", "1990-05-17")
-    convo.agent_says("Shall I book it?")
+    convo.agent_says("Sara Ali, 050 123 4567. Shall I book it?")
     convo.caller_says("yes")
     out = json.loads(await agent.confirm_pending_action(convo))
     assert out["error"] == "SLOT_TAKEN"
@@ -359,3 +359,28 @@ async def test_a_named_weekday_must_match_the_date() -> None:
     assert transport.calls == []
     await agent.find_available_slots(convo, "SV-050", "2026-12-11", weekday="Friday")
     assert len(transport.calls) == 1
+
+
+async def test_the_read_back_must_say_the_number_that_will_be_stored() -> None:
+    # Phase 4 runs: "five zero seven seven seven..." dropped the leading zero, and the
+    # caller agreed to a number with a digit missing.
+    agent, transport, convo = _setup(
+        {"find_available_slots": SLOTS_ANSWER, "book_appointment": {"result": "BOOKED"}}
+    )
+    await _offer_slot(agent, convo)
+    await agent.book_appointment(convo, SLOT["slot_id"], "Sara Ali", "0501234567", "1990-05-17")
+    convo.agent_says("Sara Ali, mobile five zero one two three four five six seven. Book it?")
+    convo.caller_says("yes")
+    with pytest.raises(ToolError, match="050 123 4567, including the leading zero"):
+        await agent.confirm_pending_action(convo)
+    assert [fn for fn, _ in transport.calls] == ["find_available_slots"]
+
+    # Said in words but complete, it counts: the caller heard every digit.
+    agent, _, convo = _setup(
+        {"find_available_slots": SLOTS_ANSWER, "book_appointment": {"result": "BOOKED"}}
+    )
+    await _offer_slot(agent, convo)
+    await agent.book_appointment(convo, SLOT["slot_id"], "Sara Ali", "0501234567", "1990-05-17")
+    convo.agent_says("Sara Ali, zero five zero, one two three, four five six seven. Book it?")
+    convo.caller_says("yes")
+    assert json.loads(await agent.confirm_pending_action(convo))["result"] == "BOOKED"

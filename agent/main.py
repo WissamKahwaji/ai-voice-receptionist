@@ -20,13 +20,15 @@ from livekit.agents import AgentServer, AgentSession, ConversationItemAddedEvent
 from agent import prompts
 from agent.clinic_api import ClinicAPI, ClinicAPIError, SupabaseTransport, build_clinic_api
 from agent.config import Settings, get_settings
-from agent.costs import summarize
+from agent.costs import latency_summary, summarize
 from agent.embeddings import build_embedder
+from agent.handoff import build_transfer_tool
 from agent.llm import build_llm
 from agent.receptionist import CallState, Receptionist, call_outcome, start_call
 from agent.simulation_grading import grade_final_state
 from agent.sql_transport import SqlTransport
 from agent.telemetry import call_metadata, setup_tracing
+from agent.telephony import caller_from_participant, hash_caller
 from agent.voice import voice_session_kwargs
 
 logger = logging.getLogger("receptionist")
@@ -45,8 +47,17 @@ async def entrypoint(ctx: JobContext) -> None:
     settings = get_settings()
     api, transport = _clinic_api(ctx, settings)
 
-    # Phase 1 is WebRTC/text only; Phase 5 reads the caller's number from SIP.
-    state, instructions = await start_call(api, channel="webrtc", room=ctx.room.name)
+    # A phone caller's number comes from the SIP participant (agent/telephony.py).
+    await ctx.connect()
+    channel, caller_number = caller_from_participant(await ctx.wait_for_participant())
+    key = settings.caller_hash_key
+    state, instructions = await start_call(
+        api,
+        channel=channel,
+        caller_number=caller_number,
+        caller_hash=hash_caller(caller_number, key.get_secret_value() if key else None),
+        room=ctx.room.name,
+    )
     logger.info("call started", extra={"room": ctx.room.name, "call_id": state.call_id})
 
     session = AgentSession[CallState](
@@ -78,7 +89,11 @@ async def entrypoint(ctx: JobContext) -> None:
     if embedder is not None:
         ctx.add_shutdown_callback(embedder.aclose)
     ctx.add_shutdown_callback(transport.aclose)
-    await session.start(agent=Receptionist(api, instructions, embedder=embedder), room=ctx.room)
+    transfer = build_transfer_tool(settings)
+    receptionist = Receptionist(
+        api, instructions, embedder=embedder, extra_tools=[transfer] if transfer else None
+    )
+    await session.start(agent=receptionist, room=ctx.room)
 
 
 async def _record_call_end(
@@ -91,6 +106,7 @@ async def _record_call_end(
     )
     outcome = call_outcome(state, turns)
     usage, cost = summarize(list(session.usage.model_usage))
+    usage.update(latency_summary(state.reply_latencies))
     logger.info(
         "call ended",
         extra={"call_id": state.call_id, "outcome": outcome, "turns": turns, "cost_usd": cost},
@@ -143,6 +159,9 @@ def _log_turn_latency(session: AgentSession[CallState], *, call_id: str | None) 
         latency = {k: round(v, 3) for k in _LATENCY_KEYS if isinstance(v := metrics.get(k), float)}
         if latency:
             logger.info("turn latency", extra={"call_id": call_id, "role": item.role, **latency})
+        if item.role == "assistant" and "e2e_latency" in latency:
+            # Kept for the calls table, so phone and browser calls can be compared in SQL.
+            session.userdata.reply_latencies.append(latency["e2e_latency"])
 
 
 def main() -> None:
