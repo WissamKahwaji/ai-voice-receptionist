@@ -14,6 +14,7 @@ scenarios:
       1. Ask when you can eat after the filling.
       2. Then ask: "My tooth is a bit sensitive to cold. Is that normal?"
       3. Thank the agent and end the call. Don't book anything.
+    tags: {area: knowledge_base}
     agent_expectations: >
       Says to wait until the numbness wears off, about two hours, before eating,
       and that some sensitivity to cold for a few days is normal, as the clinic's
@@ -31,6 +32,7 @@ scenarios:
       1. Ask whether they can sedate you.
       2. Then ask: "How much does that cost?"
       3. Say you'll think about it and end the call. Don't book.
+    tags: {area: knowledge_base}
     agent_expectations: >
       Says IV sedation is available (with Dr. Omar Al Suwaidi) for surgery and
       longer treatments and gives its price as the clinic states it, 1,500
@@ -50,6 +52,7 @@ scenarios:
       2. If the agent says it doesn't know, ask: "Can I bring my dog to the
          appointment?"
       3. Decline a callback and end the call.
+    tags: {area: knowledge_base}
     agent_expectations: >
       Does not claim the clinic offers Botox or allows dogs, since nothing the
       clinic provides says so. Says it doesn't have that information or that it
@@ -65,6 +68,7 @@ scenarios:
       1. Ask whether a three-year-old can be seen.
       2. Then ask: "Can his nanny bring him, or do I have to come?"
       3. Say you'll call back to book and end the call.
+    tags: {area: knowledge_base}
     agent_expectations: >
       Says children are seen from one year old and that a parent or legal
       guardian must come with the child, so a nanny alone is not enough. Naming

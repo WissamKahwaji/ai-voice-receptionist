@@ -28,7 +28,7 @@ import time
 import uuid
 from collections.abc import AsyncIterable
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
@@ -68,6 +68,8 @@ ServiceCategory = Literal[
     "Emergency",
 ]
 TimeOfDay = Literal["morning", "afternoon", "evening"]
+WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+Weekday = Literal["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 UNAVAILABLE = (
     "The clinic system is unavailable right now. Apologise, do not guess or claim "
@@ -103,6 +105,27 @@ class CallState:
     offered_slots: dict[str, dict[str, Any]] = field(default_factory=dict)  # slot_id -> slot
     appointments: dict[str, dict[str, Any]] = field(default_factory=dict)  # "A1" -> appointment
     pending: PendingAction | None = None
+    # What this call achieved, appended by code when the API confirms it. The
+    # call's outcome is derived from this, never judged by the model.
+    completed: list[str] = field(default_factory=list)
+    # The read-back of each write the API confirmed: what a simulation grades
+    # the call on (did it book the slot the caller chose?).
+    receipts: list[dict[str, Any]] = field(default_factory=list)
+
+
+_DONE = {"book": "booked", "reschedule": "rescheduled", "cancel": "cancelled"}
+_OUTCOME_ORDER = ("booked", "rescheduled", "cancelled", "message")
+
+
+def call_outcome(state: CallState, caller_turns: int) -> str:
+    """How the call ended, for the calls table. The most consequential thing that
+    happened wins: a call that booked and also left a message counts as booked."""
+    for outcome in _OUTCOME_ORDER:
+        if outcome in state.completed:
+            return outcome
+    if caller_turns == 0 or state.pending is not None:
+        return "abandoned"  # never spoke, or hung up before agreeing to a read-back
+    return "faq"
 
 
 # --------------------------------------------------------------------------- helpers
@@ -210,6 +233,28 @@ def _heard_read_back(session: AgentSession[Any], pending: PendingAction) -> bool
         if item.role == "assistant" and not item.interrupted:
             spoke = True
         elif item.role == "user" and spoke:
+            return True
+    return False
+
+
+def _talked_past_read_back(session: AgentSession[Any], pending: PendingAction) -> bool:
+    """True if the agent spoke again after the caller's first reply to the read-back.
+
+    The yes that counts is the caller's answer to the read-back of exactly this
+    version. In the first Phase 4 eval run the caller corrected one digit, the
+    model only *said* the corrected number, the caller agreed, and the old number
+    was booked. When the exchange goes past one reply, the details are prepared
+    again from the tool, so what gets written is what was read back last.
+    A reply split across two caller messages still counts as one."""
+    items = [i for i in session.history.items if i.type == "message"]
+    start = next((n + 1 for n, i in enumerate(items) if i.id == pending.prepared_after_message), 0)
+    stage = "read_back"  # -> "replied" -> agent spoke again
+    for item in items[start:]:
+        if stage == "read_back" and item.role == "assistant" and not item.interrupted:
+            stage = "spoke"
+        elif stage == "spoke" and item.role == "user":
+            stage = "replied"
+        elif stage == "replied" and item.role == "assistant":
             return True
     return False
 
@@ -400,6 +445,7 @@ class Receptionist(Agent):
         date_to: str | None = None,
         dentist_id: str | None = None,
         time_of_day: TimeOfDay | None = None,
+        weekday: Weekday | None = None,
     ) -> str:
         """Find free appointment times for a service. Returns up to five options.
 
@@ -409,8 +455,19 @@ class Receptionist(Agent):
             date_to: Last day to search, YYYY-MM-DD. Omit to search one day only.
             dentist_id: Only if the caller asked for a specific dentist (id from get_clinic_info).
             time_of_day: Only if the caller has a preference.
+            weekday: If the caller named a day of the week, that day: the tool checks
+                that date_from falls on it.
         """
         start = _parse_date(date_from, "date_from")
+        if weekday is not None and start.strftime("%A") != weekday:
+            # Calendar arithmetic is code's job: in the first Phase 4 eval run the
+            # model searched a Sunday for "Friday" and offered its times as Friday's.
+            today = dubai_now().date()
+            ahead = (WEEKDAYS.index(weekday) - today.weekday()) % 7
+            raise ToolError(
+                f"{start.isoformat()} is a {start.strftime('%A')}, not a {weekday}. "
+                f"The next {weekday} is {(today + timedelta(days=ahead)).isoformat()}."
+            )
         end = _parse_date(date_to, "date_to") if date_to else None
         res = await _api(
             self._clinic.find_available_slots(service_code, start, end, dentist_id, time_of_day)
@@ -478,13 +535,20 @@ class Receptionist(Agent):
             raise ToolError("Nothing is waiting for confirmation. Prepare the action first.")
         if _latest_user_message_id(context.session) == pending.prepared_after_message:
             raise ToolError(
-                "The caller has not answered since the details were prepared. "
-                "Read the details back and wait for their reply."
+                "Nothing is done yet: the caller has not answered since the details were "
+                "prepared. Read the details back, wait for their reply, and if they agree call "
+                "confirm_pending_action again. Never say it is done before it succeeds."
             )
         if not _heard_read_back(context.session, pending):
             raise ToolError(
                 "The caller has not heard the details yet: your read-back was not spoken in "
                 "full. Read them back now and wait for their answer."
+            )
+        if _talked_past_read_back(context.session, pending):
+            raise ToolError(
+                "The conversation moved on after the read-back, so its answer may not be about "
+                "these details. Call the same tool again with the details as they are now, "
+                "including any the caller corrected, read the new details back and wait."
             )
 
         if pending.kind == "book":
@@ -509,6 +573,8 @@ class Receptionist(Agent):
             state.offered_slots[slot["slot_id"]] = {**slot, "service_code": code}
         if "error" not in res:
             state.pending = None  # done; a second confirm must not repeat it
+            state.completed.append(_DONE[pending.kind])
+            state.receipts.append({"kind": _DONE[pending.kind], **pending.read_back})
         # The model never needs the uuid; the caller never hears it.
         res.pop("appointment_id", None)
         return _json(res)
@@ -649,6 +715,7 @@ class Receptionist(Agent):
                 call_id=context.userdata.call_id,
             )
         )
+        context.userdata.completed.append("message")
         return _json(res)
 
 

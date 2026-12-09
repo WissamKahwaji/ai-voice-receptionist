@@ -16,16 +16,22 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
+from decimal import Decimal
 from typing import Any
 
 import psycopg
 from psycopg import sql
+from psycopg.types.json import Jsonb
 
 DATE_PARAMS = {"p_date_from", "p_date_to", "p_date_of_birth"}
 UUID_PARAMS = {"p_call_id", "p_appointment_id"}
 
 
 def _typed(name: str, value: Any) -> Any:
+    if isinstance(value, dict):
+        return Jsonb(value)
+    if isinstance(value, float):
+        return Decimal(str(value))  # numeric parameters; a float has no implicit cast
     if value is None or not isinstance(value, str):
         return value
     if name in DATE_PARAMS:

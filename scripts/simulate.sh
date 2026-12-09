@@ -9,6 +9,9 @@ NAME=receptionist-sim
 SCENARIOS=${SCENARIOS:-evals/simulations/voice-booking.yaml}
 export SIMULATION_DATABASE_URL=${TEST_DB_URL:-postgresql://postgres:postgres@localhost:54329/app}
 
+# Known starting state for reschedule/cancel/privacy scenarios (test DB only).
+TEST_DB_URL=$SIMULATION_DATABASE_URL uv run python -m evals.simulations.fixtures
+
 # A named worker only joins rooms dispatched to it, never real calls.
 AGENT_NAME=$NAME uv run python -m agent.main dev > .simulate-worker.log 2>&1 &
 WORKER=$!

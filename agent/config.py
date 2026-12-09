@@ -78,6 +78,10 @@ class Settings(BaseSettings):
     langfuse_public_key: SecretStr | None = None
     langfuse_secret_key: SecretStr | None = None
     langfuse_base_url: AnyHttpUrl = AnyHttpUrl("https://cloud.langfuse.com")
+    # Send what was said (transcripts, tool arguments) to Langfuse too. Off: it's
+    # personal data and Langfuse is outside the UAE (design §14). Timings and
+    # token counts are always sent.
+    trace_content: bool = False
 
     def missing(self, *names: str) -> list[str]:
         """Return the env var names (upper case) among `names` that are unset.

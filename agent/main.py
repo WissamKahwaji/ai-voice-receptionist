@@ -17,12 +17,16 @@ import os
 from dotenv import load_dotenv
 from livekit.agents import AgentServer, AgentSession, ConversationItemAddedEvent, JobContext, cli
 
-from agent.clinic_api import ClinicAPI, SupabaseTransport, build_clinic_api
+from agent import prompts
+from agent.clinic_api import ClinicAPI, ClinicAPIError, SupabaseTransport, build_clinic_api
 from agent.config import Settings, get_settings
+from agent.costs import summarize
 from agent.embeddings import build_embedder
 from agent.llm import build_llm
-from agent.receptionist import CallState, Receptionist, start_call
+from agent.receptionist import CallState, Receptionist, call_outcome, start_call
+from agent.simulation_grading import grade_final_state
 from agent.sql_transport import SqlTransport
+from agent.telemetry import call_metadata, setup_tracing
 from agent.voice import voice_session_kwargs
 
 logger = logging.getLogger("receptionist")
@@ -32,13 +36,14 @@ server = AgentServer()
 
 # AGENT_NAME empty (production): join every new room. A name (local simulation
 # runs) means the worker only joins rooms explicitly dispatched to it.
-@server.rtc_session(agent_name=os.environ.get("AGENT_NAME", ""))
+@server.rtc_session(
+    agent_name=os.environ.get("AGENT_NAME", ""), on_simulation_end=grade_final_state
+)
 async def entrypoint(ctx: JobContext) -> None:
     """Called once per call (a LiveKit "job"). Each call gets its own process,
     so one crashed call can't take down the others."""
     settings = get_settings()
     api, transport = _clinic_api(ctx, settings)
-    ctx.add_shutdown_callback(transport.aclose)
 
     # Phase 1 is WebRTC/text only; Phase 5 reads the caller's number from SIP.
     state, instructions = await start_call(api, channel="webrtc", room=ctx.room.name)
@@ -48,10 +53,54 @@ async def entrypoint(ctx: JobContext) -> None:
         llm=build_llm(settings), userdata=state, **voice_session_kwargs(settings)
     )
     _log_turn_latency(session, call_id=state.call_id)
+
+    sim = ctx.simulation_context()
+    tracer = setup_tracing(
+        settings,
+        call_metadata(
+            call_id=state.call_id,
+            room=ctx.room.name,
+            clinic=settings.clinic_external_id,
+            prompt_version=prompts.RECEPTIONIST_VERSION,
+            environment="simulation" if sim else os.environ.get("AGENT_ENV", "production"),
+        ),
+    )
+
+    async def _end_call() -> None:
+        await _record_call_end(api, session, state)
+        if tracer is not None:
+            tracer.force_flush()  # the batch processor holds the last spans in memory
+
+    # Registered before transport.aclose's turn comes: shutdown callbacks run in
+    # order, and the record must be written while the connection is still open.
+    ctx.add_shutdown_callback(_end_call)
     embedder = build_embedder(settings)
     if embedder is not None:
         ctx.add_shutdown_callback(embedder.aclose)
+    ctx.add_shutdown_callback(transport.aclose)
     await session.start(agent=Receptionist(api, instructions, embedder=embedder), room=ctx.room)
+
+
+async def _record_call_end(
+    api: ClinicAPI, session: AgentSession[CallState], state: CallState
+) -> None:
+    """Write how the call ended to the calls table. Never raises: a failed
+    record must not turn a finished call into a crashed job."""
+    turns = sum(
+        1 for item in session.history.items if item.type == "message" and item.role == "user"
+    )
+    outcome = call_outcome(state, turns)
+    usage, cost = summarize(list(session.usage.model_usage))
+    logger.info(
+        "call ended",
+        extra={"call_id": state.call_id, "outcome": outcome, "turns": turns, "cost_usd": cost},
+    )
+    if state.call_id is None:
+        return  # the Clinic API was down at the start: there's no row to update
+    try:
+        await api.end_call(state.call_id, outcome, turns, usage, cost, prompts.RECEPTIONIST_VERSION)
+    except ClinicAPIError as exc:
+        logger.error("could not record the call's end: %s", exc)
 
 
 def _clinic_api(

@@ -242,6 +242,28 @@ class ClinicAPI:
         result = await self._t.call("start_call", params, retry=False)
         return str(result["call_id"])
 
+    async def end_call(
+        self,
+        call_id: str,
+        outcome: str,
+        turns: int,
+        usage: dict[str, Any] | None,
+        cost_usd: float | None,
+        prompt_version: str,
+    ) -> dict[str, Any]:
+        params = {
+            "p_clinic": self.clinic,
+            "p_call_id": call_id,
+            "p_outcome": outcome,
+            "p_turns": turns,
+            "p_usage": usage,
+            "p_cost_usd": cost_usd,
+            "p_prompt_version": prompt_version,
+        }
+        # Safe to retry: the function only writes the first time.
+        result: dict[str, Any] = await self._t.call("end_call", params, retry=True)
+        return result
+
 
 def build_clinic_api(settings: Settings) -> tuple[ClinicAPI, SupabaseTransport]:
     """The production client, from settings. Returns the transport too, to close it."""

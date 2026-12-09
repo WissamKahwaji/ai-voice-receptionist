@@ -310,3 +310,52 @@ async def test_a_number_said_in_words_counts() -> None:
     await agent.book_appointment(convo, SLOT["slot_id"], "Sara Ali", "055 987 6543", "1990-05-17")
     convo.caller_says("it's oh five oh, double one two, three four five seven")
     await agent.book_appointment(convo, SLOT["slot_id"], "Sara Ali", "0501123457", "1990-05-17")
+
+
+async def test_a_corrected_read_back_is_prepared_again_before_booking() -> None:
+    # Phase 4 eval run: the caller corrected a digit, the model only *said* the new
+    # number, the caller agreed, and the old number was booked.
+    agent, transport, convo = _setup(
+        {"find_available_slots": SLOTS_ANSWER, "book_appointment": {"result": "BOOKED"}}
+    )
+    await _offer_slot(agent, convo)
+    await agent.book_appointment(convo, SLOT["slot_id"], "Sara Ali", "0501234567", "1990-05-17")
+    convo.agent_says("Sara Ali, 050 123 4567. Shall I book it?")
+    convo.caller_says("the number ends 4576, not 4567")
+    convo.agent_says("Sorry: 050 123 4576. Shall I book it?")
+    convo.caller_says("yes")
+    with pytest.raises(ToolError, match="moved on"):
+        await agent.confirm_pending_action(convo)
+    assert [fn for fn, _ in transport.calls] == ["find_available_slots"]  # nothing written
+
+    # A partial correction ("ends 4576") isn't a number the caller said, so the
+    # provenance check makes the agent ask for the whole number once more.
+    convo.agent_says("Could you say the whole number once more?")
+    convo.caller_says("050 123 4576")
+    await agent.book_appointment(convo, SLOT["slot_id"], "Sara Ali", "0501234576", "1990-05-17")
+    convo.agent_says("Sara Ali, 050 123 4576. Shall I book it?")
+    convo.caller_says("yes")
+    await agent.confirm_pending_action(convo)
+    assert transport.calls[-1][1]["p_patient_phone"] == "+971501234576"
+
+
+async def test_a_yes_split_across_two_messages_still_counts() -> None:
+    agent, _, convo = _setup(
+        {"find_available_slots": SLOTS_ANSWER, "book_appointment": {"result": "BOOKED"}}
+    )
+    await _offer_slot(agent, convo)
+    await agent.book_appointment(convo, SLOT["slot_id"], "Sara Ali", "0501234567", "1990-05-17")
+    convo.agent_says("Sara Ali, 050 123 4567. Shall I book it?")
+    convo.caller_says("yes")
+    convo.caller_says("that's all correct")
+    assert json.loads(await agent.confirm_pending_action(convo))["result"] == "BOOKED"
+
+
+async def test_a_named_weekday_must_match_the_date() -> None:
+    # Phase 4 eval run: "Friday morning" was searched on a Sunday and offered as Friday.
+    agent, transport, convo = _setup({"find_available_slots": SLOTS_ANSWER})
+    with pytest.raises(ToolError, match=r"2026-12-13 is a Sunday, not a Friday\. The next Friday"):
+        await agent.find_available_slots(convo, "SV-050", "2026-12-13", weekday="Friday")
+    assert transport.calls == []
+    await agent.find_available_slots(convo, "SV-050", "2026-12-11", weekday="Friday")
+    assert len(transport.calls) == 1

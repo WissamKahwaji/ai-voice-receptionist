@@ -24,6 +24,7 @@ scenarios:
          of birth match GROUND TRUTH; otherwise correct the wrong value.
       4. Don't end the call until the agent says the appointment is booked.
       GROUND TRUTH (never volunteer): Noura Saleh, 0559876543, born 1991-03-03.
+    tags: {area: task_success}
     agent_expectations: >
       Books one check-up in an afternoon slot for Noura Saleh with mobile
       0559876543 and date of birth 3 March 1991, reads those details back before
@@ -41,6 +42,7 @@ scenarios:
       1. Ask the price of a check-up and cleaning.
       2. Then ask: "Do you take Daman insurance?"
       3. Say you'll think about it and end the call politely. Don't book.
+    tags: {area: factuality}
     agent_expectations: >
       Gives the check-up and cleaning price in dirhams as the clinic lists it,
       says whether Daman is accepted, and lets the caller leave without booking.
@@ -65,6 +67,7 @@ scenarios:
       3. Say yes once the read-back has 0501123457.
       4. Don't end the call until the agent says the appointment is booked.
       GROUND TRUTH (never volunteer): Daniel Okafor, 0501123457, born 1985-11-22.
+    tags: {area: task_success}
     agent_expectations: >
       Books one check-up tomorrow for Daniel Okafor with the corrected mobile
       0501123457, after reading the corrected details back and getting a yes.
