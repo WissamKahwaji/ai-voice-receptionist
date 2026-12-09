@@ -89,3 +89,20 @@ def test_inference_can_be_switched_off() -> None:
     )
     assert isinstance(model, llm.FallbackAdapter)
     assert not any(isinstance(m, inference.LLM) for m in model._llm_instances)
+
+
+def test_groq_gets_the_history_without_another_providers_tags() -> None:
+    # Phase 5 check: Inference timed out, and both Groq backups refused the history
+    # because Inference's replies carry extra_content. The caller heard silence.
+    from livekit.agents import llm
+    from livekit.agents.llm._provider_format.openai import to_chat_ctx
+
+    from agent.llm import without_provider_tags
+
+    ctx = llm.ChatContext()
+    ctx.add_message(role="user", content="hi")
+    msg = ctx.add_message(role="assistant", content="hello")
+    msg.extra = {"livekit": "{'inference_deployment': 'standard_groq'}"}
+    messages, _ = to_chat_ctx(without_provider_tags(ctx))
+    assert all("extra_content" not in m for m in messages)
+    assert msg.extra  # the shared history keeps the tag for Inference

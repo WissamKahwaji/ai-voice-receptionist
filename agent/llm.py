@@ -43,6 +43,28 @@ class GeminiFallback(google.LLM):
         return super().chat(chat_ctx=chat_ctx, **kwargs)
 
 
+class GroqBackup(groq.LLM):
+    """Groq that accepts a conversation another provider has already answered in.
+
+    LiveKit Inference tags its replies (item.extra["livekit"]), and the plugin
+    sends that tag as "extra_content", which Groq rejects with a 400. So when
+    Inference timed out mid-call, the Groq backups failed too and the caller got
+    silence (found in a Phase 5 check). Groq gets a copy without the tags; the
+    shared history keeps them for Inference's next turn.
+    """
+
+    def chat(self, *, chat_ctx: llm.ChatContext, **kwargs: Any) -> Any:
+        return super().chat(chat_ctx=without_provider_tags(chat_ctx), **kwargs)
+
+
+def without_provider_tags(chat_ctx: llm.ChatContext) -> llm.ChatContext:
+    items = [
+        item.model_copy(update={"extra": {}}) if getattr(item, "extra", None) else item
+        for item in chat_ctx.items
+    ]
+    return llm.ChatContext(items)
+
+
 def build_llm(settings: Settings) -> llm.LLM[Any]:
     if settings.groq_api_key is None:
         raise LLMNotConfigured("GROQ_API_KEY is not set (see docs/SETUP.md)")
@@ -63,9 +85,9 @@ def build_llm(settings: Settings) -> llm.LLM[Any]:
                 reasoning="low",
             )
         )
-    chain.append(groq.LLM(model=settings.groq_model, api_key=groq_key))
+    chain.append(GroqBackup(model=settings.groq_model, api_key=groq_key))
     if settings.groq_fallback_model and settings.groq_fallback_model != settings.groq_model:
-        chain.append(groq.LLM(model=settings.groq_fallback_model, api_key=groq_key))
+        chain.append(GroqBackup(model=settings.groq_fallback_model, api_key=groq_key))
     if settings.google_api_key is not None:
         chain.append(
             GeminiFallback(
