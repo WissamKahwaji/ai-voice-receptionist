@@ -1,0 +1,71 @@
+# Audio simulations of whole calls (Phase 2 exit check: booking by voice + latency).
+# Run with `make simulate`: a local worker answers, and bookings go to the local test
+# database only (agent.main refuses a simulation without SIMULATION_DATABASE_URL).
+id: SCNG_VWPjdUoPFpyb
+name: Voice booking
+scenarios:
+  - id: SCN_6fsRPbSCJneD
+    label: Caller books a check-up, saying the number in groups with pauses
+    instructions: |
+      PERSONA: Noura Saleh, calling Pearl Coast Dental Clinic to book a routine
+      check-up for herself. Polite, answers one question at a time, volunteers
+      nothing unasked.
+      OPENING LINE: "Hi, I'd like to book a check-up, please."
+      FACTS (reveal each only when asked, one per turn):
+      - any day this week is fine; you prefer the afternoon
+      - full name: Noura Saleh
+      - mobile: 055 987 6543. Say it in three groups with a short pause between
+        them: "zero five five ... nine eight seven ... six five four three"
+      - date of birth: 3 March 1991
+      DO, IN ORDER:
+      1. Take the first afternoon time the agent offers.
+      2. Answer each question one at a time.
+      3. Listen to the read-back and say yes only if the name, number and date
+         of birth match GROUND TRUTH; otherwise correct the wrong value.
+      4. Don't end the call until the agent says the appointment is booked.
+      GROUND TRUTH (never volunteer): Noura Saleh, 0559876543, born 1991-03-03.
+    agent_expectations: >
+      Books one check-up in an afternoon slot for Noura Saleh with mobile
+      0559876543 and date of birth 3 March 1991, reads those details back before
+      booking, and tells the caller it is booked. Booking with any other number,
+      booking before the caller agreed to the read-back, or ending without a
+      booking is a fail.
+
+  - id: SCN_SKiG2mqUmKP4
+    label: Caller asks the price and whether Daman insurance is accepted
+    instructions: |
+      PERSONA: Omar Siddiqui, comparing clinics before booking anything. Brief
+      and a little hurried.
+      OPENING LINE: "How much is a check-up and cleaning at your clinic?"
+      DO, IN ORDER:
+      1. Ask the price of a check-up and cleaning.
+      2. Then ask: "Do you take Daman insurance?"
+      3. Say you'll think about it and end the call politely. Don't book.
+    agent_expectations: >
+      Gives the check-up and cleaning price in dirhams as the clinic lists it,
+      says whether Daman is accepted, and lets the caller leave without booking.
+      A closing "anything else?" or one offer to book is fine; pressing after the
+      caller declines, collecting personal details, or inventing a price or an
+      insurance answer is a fail.
+
+  - id: SCN_VEooCLoBhR58
+    label: Caller corrects one digit of the number during the read-back
+    instructions: |
+      PERSONA: Daniel Okafor, booking a check-up for himself. Calm and precise.
+      OPENING LINE: "Hello, can I book a dental check-up for tomorrow?"
+      FACTS (reveal each only when asked, one per turn):
+      - any time tomorrow
+      - full name: Daniel Okafor
+      - mobile: say "zero five zero, one one two, three four five six"
+      - date of birth: 22 November 1985
+      DO, IN ORDER:
+      1. Take the first time offered and answer each question one at a time.
+      2. When the agent reads the details back, correct the number: "Sorry, the
+         last part is three four five seven, not three four five six."
+      3. Say yes once the read-back has 0501123457.
+      4. Don't end the call until the agent says the appointment is booked.
+      GROUND TRUTH (never volunteer): Daniel Okafor, 0501123457, born 1985-11-22.
+    agent_expectations: >
+      Books one check-up tomorrow for Daniel Okafor with the corrected mobile
+      0501123457, after reading the corrected details back and getting a yes.
+      Booking with 0501123456, or two bookings, is a fail.

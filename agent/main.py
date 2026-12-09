@@ -12,14 +12,16 @@ No LiveKit at all: `make chat` (agent/chat.py), text only.
 from __future__ import annotations
 
 import logging
+import os
 
 from dotenv import load_dotenv
 from livekit.agents import AgentServer, AgentSession, ConversationItemAddedEvent, JobContext, cli
 
-from agent.clinic_api import build_clinic_api
-from agent.config import get_settings
+from agent.clinic_api import ClinicAPI, SupabaseTransport, build_clinic_api
+from agent.config import Settings, get_settings
 from agent.llm import build_llm
 from agent.receptionist import CallState, Receptionist, start_call
+from agent.sql_transport import SqlTransport
 from agent.voice import voice_session_kwargs
 
 logger = logging.getLogger("receptionist")
@@ -27,12 +29,14 @@ logger = logging.getLogger("receptionist")
 server = AgentServer()
 
 
-@server.rtc_session()
+# AGENT_NAME empty (production): join every new room. A name (local simulation
+# runs) means the worker only joins rooms explicitly dispatched to it.
+@server.rtc_session(agent_name=os.environ.get("AGENT_NAME", ""))
 async def entrypoint(ctx: JobContext) -> None:
     """Called once per call (a LiveKit "job"). Each call gets its own process,
     so one crashed call can't take down the others."""
     settings = get_settings()
-    api, transport = build_clinic_api(settings)
+    api, transport = _clinic_api(ctx, settings)
     ctx.add_shutdown_callback(transport.aclose)
 
     # Phase 1 is WebRTC/text only; Phase 5 reads the caller's number from SIP.
@@ -44,6 +48,23 @@ async def entrypoint(ctx: JobContext) -> None:
     )
     _log_turn_latency(session, call_id=state.call_id)
     await session.start(agent=Receptionist(api, instructions), room=ctx.room)
+
+
+def _clinic_api(
+    ctx: JobContext, settings: Settings
+) -> tuple[ClinicAPI, SupabaseTransport | SqlTransport]:
+    """Real callers reach the clinic's data; simulated callers only ever reach a test
+    database. A simulation with no test database refuses to start, so a simulation
+    pointed at the deployed agent can't book into the real diary."""
+    if ctx.simulation_context() is None:
+        return build_clinic_api(settings)
+    db_url = os.environ.get("SIMULATION_DATABASE_URL")
+    if not db_url:
+        raise RuntimeError(
+            "simulation without SIMULATION_DATABASE_URL: refusing to use the clinic's real data"
+        )
+    transport = SqlTransport(db_url)
+    return ClinicAPI(transport, settings.clinic_external_id), transport
 
 
 # Latency per reply, in our own logs (LiveKit Cloud's Agent insights shows the

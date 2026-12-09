@@ -24,7 +24,7 @@ from livekit.plugins import groq
 from agent.clinic_api import ClinicAPI, Transport
 from agent.config import get_settings
 from agent.receptionist import CallState, Receptionist, start_call
-from tests.agent.sql_transport import SqlTransport
+from agent.sql_transport import SqlTransport
 
 CLINIC = "DXB-DC-0001"
 # A different, larger model grades the replies: it has its own rate-limit

@@ -24,8 +24,8 @@ from livekit.agents.voice.run_result import RunResult
 
 from agent.clinic_api import ClinicAPIUnavailable
 from agent.receptionist import dubai_now
+from agent.sql_transport import SqlTransport
 from tests.agent.conftest import CLINIC, StartSession
-from tests.agent.sql_transport import SqlTransport
 
 pytestmark = pytest.mark.llm
 

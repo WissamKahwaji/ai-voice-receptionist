@@ -35,3 +35,4 @@ supabase/.env
 
 # --- Project docs: kept on this Mac only, not on GitHub (Wesam, 2026-12-09) ----
 docs/
+.simulate-worker.log

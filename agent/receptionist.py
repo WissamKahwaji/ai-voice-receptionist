@@ -153,11 +153,49 @@ def _caller_said(session: AgentSession[Any], phone: str) -> bool:
     mid-number splits it into two turns. A provenance check, not intent: the model
     still decides what the caller meant."""
     said = "".join(
-        re.sub(r"\D", "", item.text_content or "")
+        _digits_spoken(item.text_content or "")
         for item in session.history.items
         if item.type == "message" and item.role == "user"
     )
     return phone.removeprefix("+971") in said
+
+
+_DIGIT_WORDS = {
+    w: str(n)
+    for n, words in enumerate(
+        [
+            ("zero", "oh", "o"),
+            ("one",),
+            ("two",),
+            ("three",),
+            ("four",),
+            ("five",),
+            ("six",),
+            ("seven",),
+            ("eight",),
+            ("nine",),
+        ]
+    )
+    for w in words
+}
+
+
+_REPEATS = {"double": 2, "triple": 3}
+
+
+def _digits_spoken(text: str) -> str:
+    """'oh five five, double one 2' -> '05511'+'2': the digits in a message, said or typed."""
+    out: list[str] = []
+    repeat = 1
+    for word in re.findall(r"[a-z]+|\d", text.lower()):
+        if word in _REPEATS:
+            repeat = _REPEATS[word]
+            continue
+        digit = word if word.isdigit() else _DIGIT_WORDS.get(word)
+        if digit is not None:
+            out.append(digit * repeat)
+        repeat = 1
+    return "".join(out)
 
 
 def _heard_read_back(session: AgentSession[Any], pending: PendingAction) -> bool:

@@ -1,6 +1,6 @@
 # Short names for the commands you run every day. `make help` lists them.
 # Each target is one line, so you can always see (and learn) the real command.
-.PHONY: help install check fmt lint typecheck test test-db test-agent chat voice keyterms testdb testdb-stop keys seed-check seed db-push
+.PHONY: help install check fmt lint typecheck test test-db test-agent chat voice keyterms simulate testdb testdb-stop keys seed-check seed db-push
 
 help:            ## list commands
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -44,6 +44,9 @@ chat:            ## talk to the receptionist in text (uses SUPABASE_URL: real bo
 
 voice:           ## run the agent locally; talk to it from the Agent Console in your browser
 	uv run python -m agent.main dev
+
+simulate:        ## audio simulations of whole calls (local worker + test DB; run make testdb first)
+	./scripts/simulate.sh
 
 keyterms:        ## rebuild agent/keyterms.json from the knowledge base
 	uv run python -m ingest.keyterms

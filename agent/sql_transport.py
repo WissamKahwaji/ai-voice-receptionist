@@ -1,10 +1,12 @@
-"""A Clinic API transport that calls the SQL functions directly. TESTS ONLY.
+"""A Clinic API transport that calls the SQL functions directly. TESTS AND SIMULATIONS ONLY.
 
 Production goes over HTTPS (agent.clinic_api.SupabaseTransport) and never
 holds a database password. In tests, calling the same functions over a direct
 connection lets the agent run end to end against the throwaway test database:
 a test can assert that the booking row really exists, not just that the agent
 said so ("never confirm a write the API didn't confirm", design doc §15).
+Simulations use it too (agent.main), so simulated callers never book into the
+real clinic's data.
 
 PostgREST turns JSON strings into the right Postgres types using the function
 signature; here we do that conversion ourselves for the few typed parameters.
@@ -49,5 +51,9 @@ class SqlTransport:
         async with await psycopg.AsyncConnection.connect(self._db_url, autocommit=True) as conn:
             cur = await conn.execute(query, {k: _typed(k, v) for k, v in params.items()})
             row = await cur.fetchone()
-        assert row is not None
+        if row is None:
+            raise RuntimeError(f"{fn} returned no row")
         return row[0]
+
+    async def aclose(self) -> None:
+        """Nothing to close: each call opens and closes its own connection."""

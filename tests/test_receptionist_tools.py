@@ -300,3 +300,13 @@ async def test_confirming_needs_a_read_back_the_caller_actually_heard() -> None:
     with pytest.raises(ToolError, match="not heard the details"):
         await agent.confirm_pending_action(convo)
     assert [fn for fn, _ in transport.calls] == ["find_available_slots"]
+
+
+async def test_a_number_said_in_words_counts() -> None:
+    # Typed chat, or a transcript that kept the words: "zero five five ... double five".
+    agent, _, convo = _setup({"find_available_slots": SLOTS_ANSWER})
+    await _offer_slot(agent, convo)
+    convo.caller_says("Zero five five ... nine eight seven ... six five four three.")
+    await agent.book_appointment(convo, SLOT["slot_id"], "Sara Ali", "055 987 6543", "1990-05-17")
+    convo.caller_says("it's oh five oh, double one two, three four five seven")
+    await agent.book_appointment(convo, SLOT["slot_id"], "Sara Ali", "0501123457", "1990-05-17")

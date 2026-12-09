@@ -78,12 +78,11 @@ def turn_handling() -> TurnHandlingOptions:
     return TurnHandlingOptions(
         turn_detection=inference.TurnDetector(),
         interruption={"min_duration": 0.5, "resume_false_interruption": True},
-        # Off: preemptive generation starts the LLM before the turn is confirmed and
-        # retries up to 3 times per turn. Each request is ~5K tokens and Groq's free
-        # tier allows 8K tokens/min per model, so the discarded guesses used up the
-        # budget the real replies needed (9 s waits in the first cloud call).
-        # Turn it back on once the LLM has headroom: it saves 100-300 ms a turn.
-        preemptive_generation={"enabled": False},
+        # Start the LLM on the interim transcript when the turn is probably over;
+        # thrown away if the caller keeps talking. Saves 100-300 ms a turn. It was
+        # off while Groq's free 8K tokens/min was the primary LLM (discarded ~5K-token
+        # guesses starved real replies); LiveKit Inference has no per-minute cap.
+        preemptive_generation={"enabled": True},
     )
 
 

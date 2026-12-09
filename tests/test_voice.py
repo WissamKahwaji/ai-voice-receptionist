@@ -30,7 +30,7 @@ def test_session_gets_deepgram_ears_and_voice_and_the_turn_detector() -> None:
     assert isinstance(handling["turn_detection"], inference.TurnDetector)
     assert handling["interruption"]["min_duration"] == 0.5  # a cough doesn't stop the agent
     assert kwargs["stt"]._opts.numerals  # digits reach the LLM as digits, not words
-    assert handling["preemptive_generation"]["enabled"] is False  # free-tier token budget
+    assert handling["preemptive_generation"]["enabled"] is True
 
 
 def test_no_deepgram_key_is_a_clear_error() -> None:
@@ -63,3 +63,17 @@ async def test_greeting_is_spoken_by_code_and_cannot_be_interrupted(
     agent = Receptionist(ClinicAPI(SimpleNamespace(), "DXB-DC-0001"), "instructions")
     await agent.on_enter()
     assert said == [(greeting(fake.userdata), {"allow_interruptions": False})]
+
+
+def test_a_simulation_never_reaches_the_real_clinic_data(monkeypatch: pytest.MonkeyPatch) -> None:
+    from agent.main import _clinic_api
+    from agent.sql_transport import SqlTransport
+
+    sim_ctx: Any = SimpleNamespace(simulation_context=lambda: object())
+    monkeypatch.delenv("SIMULATION_DATABASE_URL", raising=False)
+    with pytest.raises(RuntimeError, match="refusing"):
+        _clinic_api(sim_ctx, _settings())
+
+    monkeypatch.setenv("SIMULATION_DATABASE_URL", "postgresql://localhost:54329/app")
+    _, transport = _clinic_api(sim_ctx, _settings())
+    assert isinstance(transport, SqlTransport)
