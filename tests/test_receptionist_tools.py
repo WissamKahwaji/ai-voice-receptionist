@@ -384,3 +384,31 @@ async def test_the_read_back_must_say_the_number_that_will_be_stored() -> None:
     convo.agent_says("Sara Ali, zero five zero, one two three, four five six seven. Book it?")
     convo.caller_says("yes")
     assert json.loads(await agent.confirm_pending_action(convo))["result"] == "BOOKED"
+
+
+async def test_a_callback_number_must_come_from_the_call() -> None:
+    # Wesam's first phone call: the agent said his number aloud but stored the example
+    # number from its own prompt. Staff would have called a stranger.
+    agent, transport, convo = _setup({"take_message": {"result": "OK", "ref": "T-1"}})
+    convo.caller_says("can I speak to someone? call me on 054 245 1874")
+    with pytest.raises(ToolError, match="has not said this callback number"):
+        await agent.take_message(convo, "wants a person", "wants a person", "055 987 6543")
+    assert transport.calls == []
+
+    await agent.take_message(convo, "wants a person", "wants a person", "054 245 1874")
+    assert transport.calls[-1][1]["p_callback_number"] == "+971542451874"
+
+
+async def test_the_number_they_call_from_can_be_the_callback() -> None:
+    agent, transport, convo = _setup({"take_message": {"result": "OK", "ref": "T-1"}})
+    convo.userdata.caller_number = "+971542451874"  # from the phone line
+    convo.caller_says("yes, call me back on this number")
+    await agent.take_message(convo, "wants a person", "wants a person", "0542451874")
+    assert transport.calls[-1][1]["p_callback_number"] == "+971542451874"
+
+
+async def test_a_foreign_callback_number_said_by_the_caller_is_kept() -> None:
+    agent, transport, convo = _setup({"take_message": {"result": "OK", "ref": "T-1"}})
+    convo.caller_says("I'm abroad, my number is +44 7700 900123")
+    await agent.take_message(convo, "wants a person", "wants a person", "+447700900123")
+    assert transport.calls[-1][1]["p_callback_number"] == "+447700900123"

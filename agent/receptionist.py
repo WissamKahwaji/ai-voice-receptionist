@@ -175,6 +175,36 @@ def _uae_phone(value: str) -> str:
     return "+971" + match.group(1)
 
 
+def _callback_number(session: AgentSession[Any], state: CallState, value: str) -> str:
+    """The callback number, only if it came from this call: the caller said it, or it's
+    the number they are calling from. On Wesam's first phone call the model stored the
+    example number from its own prompt while saying the right one aloud, so staff would
+    have called a stranger. Provenance is checked by code, like the booking's mobile."""
+    digits = re.sub(r"\D", "", value or "")
+    if state.caller_number and digits and state.caller_number.endswith(digits[-9:]):
+        return state.caller_number
+    try:
+        uae: str | None = _uae_phone(value)
+    except ToolError:
+        uae = None  # maybe a foreign number: check its digits as given
+    if uae is not None and _caller_said(session, uae):
+        return uae
+    if uae is None and len(digits) >= 7 and digits in _all_caller_digits(session):
+        return "+" + digits if value.strip().startswith("+") else digits
+    raise ToolError(
+        "The caller has not said this callback number in this call. Ask for the number "
+        "(or offer the number they are calling from, if known) and use exactly what they say."
+    )
+
+
+def _all_caller_digits(session: AgentSession[Any]) -> str:
+    return "".join(
+        _digits_spoken(item.text_content or "")
+        for item in session.history.items
+        if item.type == "message" and item.role == "user"
+    )
+
+
 def _caller_said(session: AgentSession[Any], phone: str) -> bool:
     """Did these digits come from the caller? Joined across messages, because a pause
     mid-number splits it into two turns. A provenance check, not intent: the model
@@ -734,12 +764,13 @@ class Receptionist(Agent):
             callback_number: The number staff should call back.
             urgent: True for emergencies and severe pain.
         """
+        callback = _callback_number(context.session, context.userdata, callback_number)
         res = await _api(
             self._clinic.take_message(
                 kind="emergency" if urgent else "message",
                 reason=reason,
                 summary=summary,
-                callback_number=callback_number,
+                callback_number=callback,
                 call_id=context.userdata.call_id,
             )
         )
