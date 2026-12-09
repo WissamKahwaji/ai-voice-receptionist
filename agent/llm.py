@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from livekit.agents import llm
+from livekit.agents import inference, llm
 from livekit.plugins import google, groq
 
 from agent.config import Settings
@@ -47,7 +47,23 @@ def build_llm(settings: Settings) -> llm.LLM[Any]:
     if settings.groq_api_key is None:
         raise LLMNotConfigured("GROQ_API_KEY is not set (see docs/SETUP.md)")
     groq_key = settings.groq_api_key.get_secret_value()
-    chain: list[llm.LLM[Any]] = [groq.LLM(model=settings.groq_model, api_key=groq_key)]
+    chain: list[llm.LLM[Any]] = []
+    if (
+        settings.inference_llm_model
+        and settings.livekit_api_key is not None
+        and settings.livekit_api_secret is not None
+    ):
+        chain.append(
+            inference.LLM(
+                model=settings.inference_llm_model,
+                api_key=settings.livekit_api_key.get_secret_value(),
+                api_secret=settings.livekit_api_secret.get_secret_value(),
+                # A receptionist turn needs little thinking; less reasoning is
+                # less silence before the caller hears an answer.
+                reasoning="low",
+            )
+        )
+    chain.append(groq.LLM(model=settings.groq_model, api_key=groq_key))
     if settings.groq_fallback_model and settings.groq_fallback_model != settings.groq_model:
         chain.append(groq.LLM(model=settings.groq_fallback_model, api_key=groq_key))
     if settings.google_api_key is not None:

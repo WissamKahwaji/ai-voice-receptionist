@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from livekit.agents import llm
+from livekit.agents import inference, llm
 from livekit.plugins import google
 from pydantic import SecretStr
 
@@ -17,6 +17,8 @@ def _settings(**overrides: Any) -> Settings:
     base: dict[str, Any] = {
         "groq_api_key": SecretStr("test-groq"),
         "google_api_key": SecretStr("test-google"),
+        "livekit_api_key": None,  # no LiveKit credentials unless a test adds them
+        "livekit_api_secret": None,
     }
     return Settings(_env_file=None, **(base | overrides))
 
@@ -58,3 +60,32 @@ def test_gemini_gets_a_signature_for_tool_calls_it_did_not_make(
 
     assert gemini.chat(chat_ctx=ctx) == "stream"
     assert seen == {"own": b"real-signature", "from_groq": FOREIGN_TOOL_CALL_SIGNATURE}
+
+
+def test_livekit_inference_leads_when_livekit_credentials_exist() -> None:
+    # Groq's free tier allows 8K tokens/min per model and a voice turn sends ~5K, so the
+    # Build plan's LiveKit Inference credit carries the call; Groq and Gemini back it up.
+    model = build_llm(
+        _settings(livekit_api_key=SecretStr("APIkey"), livekit_api_secret=SecretStr("s" * 32))
+    )
+    assert isinstance(model, llm.FallbackAdapter)
+    first = model._llm_instances[0]
+    assert isinstance(first, inference.LLM)
+    assert first.model == "openai/gpt-oss-120b"
+    assert [m.model for m in model._llm_instances[1:]] == [
+        "openai/gpt-oss-20b",
+        "openai/gpt-oss-120b",
+        "gemini-3.8-flash",
+    ]
+
+
+def test_inference_can_be_switched_off() -> None:
+    model = build_llm(
+        _settings(
+            livekit_api_key=SecretStr("APIkey"),
+            livekit_api_secret=SecretStr("s" * 32),
+            inference_llm_model="",
+        )
+    )
+    assert isinstance(model, llm.FallbackAdapter)
+    assert not any(isinstance(m, inference.LLM) for m in model._llm_instances)

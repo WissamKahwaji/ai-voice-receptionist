@@ -53,7 +53,11 @@ class Settings(BaseSettings):
     # Aura-2 voices are named aura-2-<voice>-<lang>. Athena: smooth, professional.
     deepgram_tts_model: str = "aura-2-athena-en"
 
-    # --- LLM: Groq primary, Gemini fallback (ADR-004) -------------------------
+    # --- LLM: LiveKit Inference, then Groq, then Gemini (ADR-004, ADR-015) ----
+    # LiveKit Inference runs on the free Build plan's monthly credit and has no
+    # per-minute token cap, which Groq's free tier (8K tokens/min) can't match
+    # in a live call. Needs LIVEKIT_API_KEY/SECRET. Empty string = Groq first.
+    inference_llm_model: str = "openai/gpt-oss-120b"
     groq_api_key: SecretStr | None = None
     groq_model: str = "openai/gpt-oss-20b"
     # Second Groq model: free-tier limits are per model, so it has its own
