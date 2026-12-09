@@ -48,6 +48,10 @@ class Settings(BaseSettings):
 
     # --- Speech: Deepgram (STT Nova-3 / Flux, TTS Aura-2) ---------------------
     deepgram_api_key: SecretStr | None = None
+    deepgram_stt_model: str = "nova-3"
+    deepgram_stt_language: str = "en"
+    # Aura-2 voices are named aura-2-<voice>-<lang>. Athena: smooth, professional.
+    deepgram_tts_model: str = "aura-2-athena-en"
 
     # --- LLM: Groq primary, Gemini fallback (ADR-004) -------------------------
     groq_api_key: SecretStr | None = None

@@ -24,15 +24,18 @@ from __future__ import annotations
 import json
 import logging
 import uuid
+from collections.abc import AsyncIterable
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from typing import Any, Final, Literal
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
-from livekit.agents import Agent, AgentSession, RunContext, ToolError, function_tool
+from livekit import rtc
+from livekit.agents import Agent, AgentSession, ModelSettings, RunContext, ToolError, function_tool
 
 from agent import prompts
 from agent.clinic_api import ClinicAPI, ClinicAPIError, ClinicAPIUnavailable
+from agent.speech import speakable
 
 logger = logging.getLogger("receptionist")
 
@@ -51,11 +54,6 @@ InfoTopic = Literal[
     "privacy",
     "complaints",
 ]
-# The greeting needs no tools. Without this the model sometimes "looks around"
-# first (e.g. calls list_services), which costs a whole extra request before
-# the caller hears anything.
-GREETING_TOOL_CHOICE: Final = "none"
-
 ServiceCategory = Literal[
     "Diagnostics",
     "Preventive",
@@ -95,6 +93,7 @@ class CallState:
 
     call_id: str | None = None
     caller_number: str | None = None
+    clinic_name: str = "the clinic"
     # Secret: proves identity to the API. Never put it in a tool result.
     patient_token: str | None = field(default=None, repr=False)
     patient_first_names: list[str] = field(default_factory=list)
@@ -189,6 +188,20 @@ def prompt_values(context: dict[str, Any] | None, caller_number: str | None) -> 
 # --------------------------------------------------------------------------- agent
 
 
+def greeting(state: CallState) -> str:
+    """The first thing every caller hears. Fixed text, spoken by code (design §14):
+
+    * the AI disclosure is guaranteed, word for word, instead of "usually" (a prompt);
+    * it costs no LLM request, so the caller hears it as soon as the call connects;
+    * it's added to the chat history, so the model knows it has been said.
+    """
+    return (
+        f"Hello, thank you for calling {state.clinic_name}. "
+        "You're speaking with the clinic's AI assistant, and this call may be recorded "
+        "to help us improve. How can I help you today?"
+    )
+
+
 class Receptionist(Agent):
     def __init__(self, api: ClinicAPI, instructions: str, *, greet: bool = True) -> None:
         super().__init__(instructions=instructions)
@@ -197,7 +210,16 @@ class Receptionist(Agent):
 
     async def on_enter(self) -> None:
         if self._greet:
-            self.session.generate_reply(tool_choice=GREETING_TOOL_CHOICE)
+            state: CallState = self.session.userdata
+            # Not interruptible: the disclosure must be heard in full.
+            self.session.say(greeting(state), allow_interruptions=False)
+
+    async def tts_node(
+        self, text: AsyncIterable[str], model_settings: ModelSettings
+    ) -> AsyncIterable[rtc.AudioFrame]:
+        """Every reply passes through `speakable` on its way to the voice (agent/speech.py)."""
+        async for frame in Agent.default.tts_node(self, speakable(text), model_settings):
+            yield frame
 
     # ---- facts -------------------------------------------------------------
 
@@ -495,6 +517,7 @@ async def start_call(
     context: dict[str, Any] | None = None
     try:
         context = await api.get_call_context()
+        state.clinic_name = context["clinic_name"]
         state.call_id = await api.start_call(channel, caller_number, room)
     except ClinicAPIError as exc:
         logger.error("call starting without clinic context: %s", exc)

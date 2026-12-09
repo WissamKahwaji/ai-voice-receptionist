@@ -26,9 +26,8 @@ COPY agent/ agent/
 COPY ingest/ ingest/
 RUN uv sync --locked --no-dev
 
-# Phase 2 adds: RUN uv run python -m agent.main download-files
-# (pre-downloads the Silero VAD and turn-detector weights into the image,
-#  so the first call doesn't wait for a download.)
+# No model downloads needed: the VAD and the local fallback turn detector ship
+# inside the livekit-agents wheel, and the agent server preloads them once.
 
 RUN chown -R appuser:appuser /app
 USER appuser

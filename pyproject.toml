@@ -16,8 +16,6 @@ dependencies = [
     "livekit-plugins-deepgram>=1.9,<2",
     "livekit-plugins-groq>=1.9,<2",
     "livekit-plugins-google>=1.9,<2",
-    "livekit-plugins-silero>=1.9,<2",
-    "livekit-plugins-turn-detector>=1.9,<2",
     "livekit-api>=1.0",
     # Config + validation
     "pydantic>=2.10",
@@ -26,6 +24,7 @@ dependencies = [
     "httpx>=0.28",
     # Postgres driver for migrations/seeding scripts
     "psycopg[binary]>=3.2",
+    "python-dotenv>=1.0",
 ]
 
 [dependency-groups]

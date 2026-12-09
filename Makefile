@@ -1,6 +1,6 @@
 # Short names for the commands you run every day. `make help` lists them.
 # Each target is one line, so you can always see (and learn) the real command.
-.PHONY: help install check fmt lint typecheck test test-db test-agent chat testdb testdb-stop keys seed-check seed db-push
+.PHONY: help install check fmt lint typecheck test test-db test-agent chat voice keyterms testdb testdb-stop keys seed-check seed db-push
 
 help:            ## list commands
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -41,6 +41,12 @@ test-agent:      ## behaviour tests with the real LLM (slow: paced for free-tier
 
 chat:            ## talk to the receptionist in text (uses SUPABASE_URL: real bookings!)
 	uv run python -m agent.chat $(ARGS)
+
+voice:           ## run the agent locally; talk to it from the Agent Console in your browser
+	uv run python -m agent.main dev
+
+keyterms:        ## rebuild agent/keyterms.json from the knowledge base
+	uv run python -m ingest.keyterms
 
 check: lint typecheck test seed-check  ## everything CI runs (except DB + Docker)
 
