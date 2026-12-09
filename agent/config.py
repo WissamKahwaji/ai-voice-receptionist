@@ -59,6 +59,13 @@ class Settings(BaseSettings):
     arabic_tts_model: str = "xai/tts-1"
     arabic_tts_voice: str = "ara"
     arabic_tts_language: str = "ar-AE"
+    # Backups (Phase 6, plan D6), through LiveKit Inference: a different provider
+    # than Deepgram where one exists, so one outage or an exhausted Deepgram
+    # credit doesn't silence the call. Empty = no backup.
+    backup_stt_model: str = "assemblyai/universal-streaming"
+    backup_arabic_stt_model: str = "deepgram/nova-3"  # LiveKit's own Deepgram account
+    backup_tts: str = "inworld/inworld-tts-2-flash:Ashley"
+    backup_arabic_tts: str = "inworld/inworld-tts-2:Nour"
 
     # --- LLM: LiveKit Inference, then Groq, then Gemini (ADR-004, ADR-015) ----
     # LiveKit Inference runs on the free Build plan's monthly credit and has no

@@ -25,7 +25,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from livekit.agents import TurnHandlingOptions, inference, stt, tts
+from livekit.agents import NOT_GIVEN, TurnHandlingOptions, inference, stt, tts
 from livekit.plugins import deepgram
 
 from agent.config import Settings
@@ -54,7 +54,30 @@ def _deepgram_key(settings: Settings) -> str:
     return settings.deepgram_api_key.get_secret_value()
 
 
-def build_stt(settings: Settings, language: Language = "en") -> deepgram.STT:
+def _inference_keys(settings: Settings) -> tuple[str, str] | None:
+    if settings.livekit_api_key is None or settings.livekit_api_secret is None:
+        return None
+    return (
+        settings.livekit_api_key.get_secret_value(),
+        settings.livekit_api_secret.get_secret_value(),
+    )
+
+
+def build_stt(settings: Settings, language: Language = "en") -> stt.STT[Any]:
+    """Deepgram with our key first; a LiveKit Inference model if it fails."""
+    primary = _deepgram_stt(settings, language)
+    backup_model = (
+        settings.backup_arabic_stt_model if language == "ar" else settings.backup_stt_model
+    )
+    keys = _inference_keys(settings)
+    if not backup_model or keys is None:
+        return primary
+    lang = settings.arabic_stt_language if language == "ar" else settings.deepgram_stt_language
+    backup = inference.STT(model=backup_model, language=lang, api_key=keys[0], api_secret=keys[1])
+    return stt.FallbackAdapter([primary, backup], attempt_timeout=5.0)
+
+
+def _deepgram_stt(settings: Settings, language: Language) -> deepgram.STT:
     arabic = language == "ar"
     return deepgram.STT(
         model=settings.deepgram_stt_model,
@@ -76,11 +99,20 @@ def build_stt(settings: Settings, language: Language = "en") -> deepgram.STT:
 def build_tts(settings: Settings, language: Language = "en") -> tts.TTS[Any]:
     if language == "ar":
         return build_arabic_tts(settings)
-    return deepgram.TTS(
+    primary = deepgram.TTS(
         model=settings.deepgram_tts_model,
         api_key=_deepgram_key(settings),
         mip_opt_out=True,
     )
+    keys = _inference_keys(settings)
+    if not settings.backup_tts or keys is None:
+        return primary
+    model, _, voice = settings.backup_tts.partition(":")
+    backup = inference.TTS(
+        model=model, voice=voice, language="en", api_key=keys[0], api_secret=keys[1]
+    )
+    # One retry, then the backup: a caller is already waiting in silence.
+    return tts.FallbackAdapter([primary, backup], max_retry_per_tts=1)
 
 
 def arabic_available(settings: Settings) -> bool:
@@ -96,12 +128,14 @@ def build_arabic_tts(settings: Settings) -> inference.TTS:
         raise VoiceNotConfigured("Arabic needs ARABIC_TTS_MODEL and LIVEKIT_API_KEY/SECRET")
     if settings.livekit_api_key is None or settings.livekit_api_secret is None:  # for mypy
         raise VoiceNotConfigured("Arabic needs LIVEKIT_API_KEY/SECRET")
+    # Both voices are on LiveKit Inference, so the switch happens on LiveKit's side.
     return inference.TTS(
         model=settings.arabic_tts_model,
         voice=settings.arabic_tts_voice,
         language=settings.arabic_tts_language,
         api_key=settings.livekit_api_key.get_secret_value(),
         api_secret=settings.livekit_api_secret.get_secret_value(),
+        fallback=[settings.backup_arabic_tts] if settings.backup_arabic_tts else NOT_GIVEN,
     )
 
 

@@ -79,3 +79,18 @@ def test_a_simulation_never_reaches_the_real_clinic_data(monkeypatch: pytest.Mon
     monkeypatch.setenv("SIMULATION_DATABASE_URL", "postgresql://localhost:54329/app")
     _, transport = _clinic_api(sim_ctx, _settings())
     assert isinstance(transport, SqlTransport)
+
+
+def test_with_livekit_keys_each_model_gets_a_backup_from_another_provider() -> None:
+    from livekit.agents import stt, tts
+
+    keys = {"livekit_api_key": SecretStr("k"), "livekit_api_secret": SecretStr("s")}
+    kwargs = voice_session_kwargs(_settings(**keys))
+    assert isinstance(kwargs["stt"], stt.FallbackAdapter)
+    assert isinstance(kwargs["tts"], tts.FallbackAdapter)
+    assert isinstance(kwargs["stt"]._stt_instances[0], deepgram.STT)  # ours first
+    assert isinstance(kwargs["tts"]._tts_instances[0], deepgram.TTS)
+    # Empty setting = no backup.
+    plain = voice_session_kwargs(_settings(**keys, backup_stt_model="", backup_tts=""))
+    assert isinstance(plain["stt"], deepgram.STT)
+    assert isinstance(plain["tts"], deepgram.TTS)
