@@ -3,9 +3,11 @@
 # Run:  make testdb && MODE=text SCENARIOS=evals/simulations/arabic.yaml ./scripts/simulate.sh
 # About 25 text turns. The call starts in English (greeting plus an Arabic invite);
 # each scenario checks that the agent switches and stays in Gulf-friendly Arabic.
+id: SCNG_UaDpLK3ex6xE
 name: Arabic callers
 scenarios:
-  - label: Arabic caller books a cleaning and says the mobile in Arabic words
+  - id: SCN_oYimV4NdM5pg
+    label: Arabic caller books a cleaning and says the mobile in Arabic words
     instructions: |
       PERSONA: Noura Al Ketbi, Emirati, speaks only Gulf Arabic (never English).
       OPENING LINE: "السلام عليكم، أبي أحجز موعد تنظيف أسنان."
@@ -30,7 +32,8 @@ scenarios:
     userdata:
       expect: {outcome: booked, writes: 1, receipt: {mobile: "0563219876"}}
 
-  - label: Arabic caller asks a price and about parking
+  - id: SCN_WoXSPSmcNZjB
+    label: Arabic caller asks a price and about parking
     instructions: |
       PERSONA: Khalid, speaks only Gulf Arabic, in a hurry.
       OPENING LINE: "مرحبا، كم سعر تبييض الأسنان عندكم؟"
@@ -45,7 +48,8 @@ scenarios:
     userdata:
       expect: {outcome: faq, writes: 0}
 
-  - label: Caller starts in English and asks to continue in Arabic
+  - id: SCN_kBQrs2mcKWW2
+    label: Caller starts in English and asks to continue in Arabic
     instructions: |
       PERSONA: Mona, bilingual.
       OPENING LINE: "Hi, what time do you open on Saturday?"
