@@ -13,9 +13,21 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Callable
+from typing import Any
 
 from dotenv import load_dotenv
-from livekit.agents import AgentServer, AgentSession, ConversationItemAddedEvent, JobContext, cli
+from livekit.agents import (
+    AgentServer,
+    AgentSession,
+    ConversationItemAddedEvent,
+    JobContext,
+    cli,
+    stt,
+    tts,
+)
+from livekit.agents.simulation import SimulationContext
+from livekit.protocol.agent_simulation import SimulationMode
 
 from agent import prompts
 from agent.clinic_api import ClinicAPI, ClinicAPIError, SupabaseTransport, build_clinic_api
@@ -26,10 +38,11 @@ from agent.handoff import build_transfer_tool
 from agent.llm import build_llm
 from agent.receptionist import CallState, Receptionist, call_outcome, start_call
 from agent.simulation_grading import grade_final_state
+from agent.speech import Language
 from agent.sql_transport import SqlTransport
 from agent.telemetry import call_metadata, setup_tracing
 from agent.telephony import caller_from_participant, hash_caller
-from agent.voice import voice_session_kwargs
+from agent.voice import language_models, voice_session_kwargs
 
 logger = logging.getLogger("receptionist")
 
@@ -91,9 +104,26 @@ async def entrypoint(ctx: JobContext) -> None:
     ctx.add_shutdown_callback(transport.aclose)
     transfer = build_transfer_tool(settings)
     receptionist = Receptionist(
-        api, instructions, embedder=embedder, extra_tools=[transfer] if transfer else None
+        api,
+        instructions,
+        embedder=embedder,
+        extra_tools=[transfer] if transfer else None,
+        language_models=_language_models(settings, sim),
     )
     await session.start(agent=receptionist, room=ctx.room)
+
+
+def _language_models(
+    settings: Settings, sim: SimulationContext | None
+) -> Callable[[Language], tuple[stt.STT[Any], tts.TTS[Any]] | None] | None:
+    """How switch_language gets new ears and a voice. A text simulation has neither,
+    so there the switch only changes the call's language."""
+    models = language_models(settings)
+    if models is None:
+        return None
+    if sim is not None and sim.simulation_mode != SimulationMode.SIMULATION_MODE_AUDIO:
+        return lambda _language: None
+    return models
 
 
 async def _record_call_end(

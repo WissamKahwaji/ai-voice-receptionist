@@ -70,6 +70,9 @@ select = [
     "DTZ",           # naive datetimes: deadly in a timezone-heavy booking app
     "RUF",
 ]
+# RUF001-003 flag Arabic-Indic digits (٠ looks like ".") as typos. Arabic is a
+# supported language here (Phase 6), so those characters are intentional.
+ignore = ["RUF001", "RUF002", "RUF003"]
 
 [tool.ruff.lint.per-file-ignores]
 # In tests: assert is the point; fake tokens like "tok" are not secrets; and

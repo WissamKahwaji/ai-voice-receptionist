@@ -65,3 +65,23 @@ async def _chunks(*parts: str) -> AsyncIterator[str]:
 async def test_speakable_stream() -> None:
     spoken = [s async for s in speakable(_chunks("Your number is 050", "1234567. ", "Right?"))]
     assert spoken == ["Your number is 0 5 0, 1 2 3, 4 5 6 7. ", "Right?"]
+
+
+@pytest.mark.parametrize(
+    ("written", "spoken"),
+    [
+        ("السعر 450 AED", "السعر 450 درهم"),
+        ("السعر AED 1,200", "السعر 1200 درهم"),
+        ("موعدك 2026-12-13 الساعة 16:00", "موعدك الأحد 13 ديسمبر الساعة 4 العصر"),
+        ("الساعة 09:30", "الساعة 9:30 الصبح"),
+        ("رقمك ٠٥٠ ١٢٣ ٤٥٦٧ ، صح؟", "رقمك 0 5 0، 1 2 3، 4 5 6 7، صح؟"),
+        ("**تمام** SV-010 اليوم", "تمام اليوم"),
+    ],
+)
+def test_for_speech_arabic(written: str, spoken: str) -> None:
+    assert for_speech(written, "ar") == spoken
+
+
+def test_an_arabic_question_mark_ends_a_sentence() -> None:
+    buffer = SpeechBuffer("ar")
+    assert buffer.push("السعر 450 AED؟ ") == "السعر 450 درهم؟ "

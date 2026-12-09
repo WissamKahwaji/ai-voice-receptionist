@@ -26,19 +26,28 @@ import logging
 import re
 import time
 import uuid
-from collections.abc import AsyncIterable
+from collections.abc import AsyncIterable, AsyncIterator, Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from livekit import rtc
-from livekit.agents import Agent, AgentSession, ModelSettings, RunContext, ToolError, function_tool
+from livekit.agents import (
+    Agent,
+    AgentSession,
+    ModelSettings,
+    RunContext,
+    ToolError,
+    function_tool,
+    stt,
+    tts,
+)
 
 from agent import prompts
 from agent.clinic_api import ClinicAPI, ClinicAPIError, ClinicAPIUnavailable
 from agent.embeddings import Embedder, EmbeddingError
-from agent.speech import speakable
+from agent.speech import Language, speakable
 
 logger = logging.getLogger("receptionist")
 
@@ -113,6 +122,9 @@ class CallState:
     receipts: list[dict[str, Any]] = field(default_factory=list)
     # Seconds from the caller finishing to the agent's voice starting, per reply.
     reply_latencies: list[float] = field(default_factory=list)
+    # The language the call is in: what speech recognition listens for and which voice
+    # speaks. Changed only by switch_language, so code always knows (Phase 6).
+    language: Language = "en"
 
 
 _DONE = {"book": "booked", "reschedule": "rescheduled", "cancel": "cancelled"}
@@ -164,7 +176,7 @@ def _uae_phone(value: str) -> str:
     Speech recognition drops digits when a caller pauses mid-number, so this check runs
     while the caller is still giving details.
     """
-    digits = re.sub(r"\D", "", value or "")
+    digits = re.sub(r"[^0-9]", "", ascii_digits(value or ""))
     match = _UAE_PHONE.match(digits)
     if match is None:
         raise ToolError(
@@ -180,7 +192,7 @@ def _callback_number(session: AgentSession[Any], state: CallState, value: str) -
     the number they are calling from. On Wesam's first phone call the model stored the
     example number from its own prompt while saying the right one aloud, so staff would
     have called a stranger. Provenance is checked by code, like the booking's mobile."""
-    digits = re.sub(r"\D", "", value or "")
+    digits = re.sub(r"[^0-9]", "", ascii_digits(value or ""))
     if state.caller_number and digits and state.caller_number.endswith(digits[-9:]):
         return state.caller_number
     try:
@@ -237,18 +249,75 @@ _DIGIT_WORDS = {
 }
 
 
-_REPEATS = {"double": 2, "triple": 3}
+# Gulf callers say numbers in Arabic, and transcripts or the model may write them with
+# Arabic-Indic digits (٠٥٠). Spellings are normalized first (see _normalize_arabic), so
+# one form per word is enough. Tens ("خمسين", fifty) are kept because "zero fifty" is a
+# common way to say 050.
+_DIGIT_WORDS.update(
+    {
+        w: str(n)
+        for n, words in enumerate(
+            [
+                ("صفر",),
+                ("واحد", "وحده"),
+                ("اثنين", "اثنان", "ثنين", "اتنين"),
+                ("ثلاثه", "ثلاث", "تلاته", "تلات"),
+                ("اربعه", "اربع"),
+                ("خمسه", "خمس"),
+                ("سته", "ست"),
+                ("سبعه", "سبع"),
+                ("ثمانيه", "ثمان", "ثماني", "تمانيه"),
+                ("تسعه", "تسع"),
+            ]
+        )
+        for w in words
+    }
+)
+_DIGIT_WORDS.update(
+    {
+        "عشره": "10",
+        "عشرين": "20",
+        "ثلاثين": "30",
+        "اربعين": "40",
+        "خمسين": "50",
+        "ستين": "60",
+        "سبعين": "70",
+        "ثمانين": "80",
+        "تسعين": "90",
+    }
+)
+_REPEATS = {"double": 2, "triple": 3, "دبل": 2}
+_ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+_ARABIC_DIACRITICS = re.compile("[\u064b-\u0652\u0640]")  # harakat and tatweel
+
+
+def ascii_digits(text: str) -> str:
+    """'٠٥٠ ١٢٣' -> '050 123': Arabic-Indic digits as the database stores them."""
+    return text.translate(_ARABIC_DIGITS)
+
+
+def _normalize_arabic(word: str) -> str:
+    word = _ARABIC_DIACRITICS.sub("", word)
+    return word.translate(str.maketrans("أإآىة", "ااايه"))
 
 
 def _digits_spoken(text: str) -> str:
-    """'oh five five, double one 2' -> '05511'+'2': the digits in a message, said or typed."""
+    """'oh five five, double one 2' -> '05511'+'2': the digits in a message, said or typed.
+
+    Arabic works the same way: 'صفر خمسين، واحد ٢' -> '050'+'1'+'2'. A leading 'و'
+    ("and") is dropped when what follows is a number word ('وخمسه' -> '5').
+    """
     out: list[str] = []
     repeat = 1
-    for word in re.findall(r"[a-z]+|\d", text.lower()):
+    tokens = re.findall(r"[0-9]|[a-z]+|[\u0621-\u0652]+", ascii_digits(text).lower())
+    for raw in tokens:
+        word = _normalize_arabic(raw) if raw[0] >= "\u0621" else raw
         if word in _REPEATS:
             repeat = _REPEATS[word]
             continue
         digit = word if word.isdigit() else _DIGIT_WORDS.get(word)
+        if digit is None and word.startswith("و"):
+            digit = _DIGIT_WORDS.get(word[1:])
         if digit is not None:
             out.append(digit * repeat)
         repeat = 1
@@ -390,6 +459,16 @@ def greeting(state: CallState) -> str:
     )
 
 
+# "For Arabic, just speak Arabic." Said after the English greeting.
+ARABIC_INVITE = "وإذا تفضّل العربي، تكلّم بالعربي."
+
+
+async def _spoken(voice: tts.TTS[Any], text: str) -> AsyncIterator[rtc.AudioFrame]:
+    async with voice.synthesize(text) as stream:
+        async for chunk in stream:
+            yield chunk.frame
+
+
 class Receptionist(Agent):
     def __init__(
         self,
@@ -399,25 +478,73 @@ class Receptionist(Agent):
         greet: bool = True,
         embedder: Embedder | None = None,
         extra_tools: list[Any] | None = None,
+        language_models: Callable[[Language], tuple[stt.STT[Any], tts.TTS[Any]] | None]
+        | None = None,
     ) -> None:
         # extra_tools: tools that exist only when configured (transfer_to_staff).
         super().__init__(instructions=instructions, tools=extra_tools or [])
         self._clinic = api
         self._greet = greet
         self._embedder = embedder  # None: the knowledge base is searched by keywords only
+        self._language_models = language_models  # None: English only on this line
+        self._built: dict[Language, tuple[stt.STT[Any], tts.TTS[Any]] | None] = {}
 
     async def on_enter(self) -> None:
         if self._greet:
             state: CallState = self.session.userdata
             # Not interruptible: the disclosure must be heard in full.
             self.session.say(greeting(state), allow_interruptions=False)
+            if self._language_models is not None:
+                # One Arabic line in the Arabic voice, so an Arabic caller knows they
+                # can just speak Arabic. Pre-rendered audio: the English voice can't say it.
+                arabic = self._models("ar")
+                if arabic is None:  # text-only session: the words are enough
+                    self.session.say(ARABIC_INVITE)
+                else:
+                    self.session.say(ARABIC_INVITE, audio=_spoken(arabic[1], ARABIC_INVITE))
+
+    def _models(self, language: Language) -> tuple[stt.STT[Any], tts.TTS[Any]] | None:
+        """Each language's ears and voice are built once per call and reused."""
+        if language not in self._built:
+            assert self._language_models is not None  # noqa: S101 (callers check)
+            self._built[language] = self._language_models(language)
+        return self._built[language]
 
     async def tts_node(
         self, text: AsyncIterable[str], model_settings: ModelSettings
     ) -> AsyncIterable[rtc.AudioFrame]:
         """Every reply passes through `speakable` on its way to the voice (agent/speech.py)."""
-        async for frame in Agent.default.tts_node(self, speakable(text), model_settings):
+        language: Language = self.session.userdata.language
+        async for frame in Agent.default.tts_node(self, speakable(text, language), model_settings):
             yield frame
+
+    # ---- language ----------------------------------------------------------
+
+    @function_tool
+    async def switch_language(
+        self, context: RunContext[CallState], language: Literal["en", "ar"]
+    ) -> dict[str, Any]:
+        """Switch the call to Arabic ("ar") or English ("en"): the language you listen for
+        and the voice you speak with. Call it as soon as the caller speaks Arabic or asks
+        for Arabic. While in English, a caller message that is English-looking nonsense
+        may be Arabic misheard: ask once, briefly, in both languages. Switch back to
+        English only if the caller asks. Afterwards, reply only in the new language."""
+        state = context.userdata
+        if language == state.language:
+            return {"status": "ALREADY", "language": language}
+        if self._language_models is None:
+            raise ToolError(
+                "Arabic is not available on this line. Apologise briefly in English, "
+                "continue in English, and offer to take a message for an Arabic-speaking "
+                "team member."
+            )
+        models = self._models(language)
+        if models is not None:  # None in a text-only session: there is nothing to hear
+            listen, voice = models
+            self.update_options(stt=listen, tts=voice)
+        state.language = language
+        logger.info("language switched", extra={"call_id": state.call_id, "language": language})
+        return {"status": "SWITCHED", "language": language}
 
     # ---- facts -------------------------------------------------------------
 

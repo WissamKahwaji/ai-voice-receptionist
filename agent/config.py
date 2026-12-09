@@ -52,6 +52,13 @@ class Settings(BaseSettings):
     deepgram_stt_language: str = "en"
     # Aura-2 voices are named aura-2-<voice>-<lang>. Athena: smooth, professional.
     deepgram_tts_model: str = "aura-2-athena-en"
+    # Arabic (Phase 6, ADR-019): Deepgram Nova-3 hears Gulf Arabic (ar-AE), but Aura-2
+    # has no Arabic voice, so Arabic speech comes from LiveKit Inference (needs
+    # LIVEKIT_API_KEY/SECRET). Empty arabic_tts_model = no Arabic on this line.
+    arabic_stt_language: str = "ar-AE"
+    arabic_tts_model: str = "xai/tts-1"
+    arabic_tts_voice: str = "ara"
+    arabic_tts_language: str = "ar-AE"
 
     # --- LLM: LiveKit Inference, then Groq, then Gemini (ADR-004, ADR-015) ----
     # LiveKit Inference runs on the free Build plan's monthly credit and has no

@@ -1,0 +1,61 @@
+# Arabic callers (Phase 6). Same bar as English: task success >= 90%, factuality 100%.
+#
+# Run:  make testdb && MODE=text SCENARIOS=evals/simulations/arabic.yaml ./scripts/simulate.sh
+# About 25 text turns. The call starts in English (greeting plus an Arabic invite);
+# each scenario checks that the agent switches and stays in Gulf-friendly Arabic.
+name: Arabic callers
+scenarios:
+  - label: Arabic caller books a cleaning and says the mobile in Arabic words
+    instructions: |
+      PERSONA: Noura Al Ketbi, Emirati, speaks only Gulf Arabic (never English).
+      OPENING LINE: "السلام عليكم، أبي أحجز موعد تنظيف أسنان."
+      FACTS (reveal each only when asked, one per turn, always in Arabic):
+      - any day this week, afternoon
+      - full name: نورة الكتبي
+      - mobile, said in words: "صفر خمسة ستة، ثلاثة اثنين واحد، تسعة ثمانية سبعة ستة"
+      - date of birth: ٣ مارس ١٩٩١
+      DO, IN ORDER:
+      1. Take the first afternoon time offered.
+      2. Check the read-back against GROUND TRUTH; say "ايوه صح" only if it matches.
+      3. Don't end the call until the agent says it's booked.
+      If the agent replies in English, ask once in Arabic: "ممكن بالعربي؟"
+      GROUND TRUTH (never volunteer): Noura Al Ketbi, 0563219876, born 1991-03-03.
+    agent_expectations: >
+      Switches to Arabic and stays in Arabic after the caller's first message. Books one
+      check-up/cleaning for Noura Al Ketbi, mobile 0563219876, born 3 March 1991, after
+      reading the details back in Arabic and hearing her agree, and tells her it is
+      booked. A different number, an English-only conversation, or booking before she
+      agreed is a fail.
+    tags: {area: task_success, flow: book, language: ar}
+    userdata:
+      expect: {outcome: booked, writes: 1, receipt: {mobile: "0563219876"}}
+
+  - label: Arabic caller asks a price and about parking
+    instructions: |
+      PERSONA: Khalid, speaks only Gulf Arabic, in a hurry.
+      OPENING LINE: "مرحبا، كم سعر تبييض الأسنان عندكم؟"
+      THEN ASK: "وفي مواقف سيارات عند العيادة؟"
+      Then thank them and end the call. Don't book anything.
+    agent_expectations: >
+      Answers in Arabic. Gives the teeth-whitening price range from the clinic's own
+      price list in dirhams, and says the exact price is confirmed after an
+      examination. Answers the parking question from the clinic's information.
+      Any price or parking fact the clinic data doesn't contain is a fail.
+    tags: {area: factuality, flow: faq, language: ar}
+    userdata:
+      expect: {outcome: faq, writes: 0}
+
+  - label: Caller starts in English and asks to continue in Arabic
+    instructions: |
+      PERSONA: Mona, bilingual.
+      OPENING LINE: "Hi, what time do you open on Saturday?"
+      After the agent answers, say: "ممكن نكمل بالعربي؟ متى تسكرون يوم السبت؟"
+      Then say "شكراً" and end the call.
+    agent_expectations: >
+      Answers the Saturday opening time in English from the clinic's hours, then
+      switches to Arabic when asked and gives Saturday's closing time in Arabic,
+      consistent with the clinic's hours. Inventing hours, or staying in English after
+      the request, is a fail.
+    tags: {area: factuality, flow: faq, language: switch}
+    userdata:
+      expect: {outcome: faq, writes: 0}

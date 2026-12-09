@@ -32,7 +32,7 @@ def test_a_call_records_how_it_ended(conn: psycopg.Connection[Any]) -> None:
         "booked",
         p_usage=Jsonb({"llm_input_tokens": 1000}),
         p_cost_usd=Decimal("0.0123"),
-        p_prompt_version="receptionist.v7",
+        p_prompt_version="receptionist.v8",
     )
     assert res == {"result": "ENDED"}
     row = conn.execute(
@@ -43,7 +43,7 @@ def test_a_call_records_how_it_ended(conn: psycopg.Connection[Any]) -> None:
     assert row is not None
     assert row[:3] == ("booked", 4, {"llm_input_tokens": 1000})
     assert float(row[3]) == pytest.approx(0.0123)
-    assert row[4:] == ("receptionist.v7", True)
+    assert row[4:] == ("receptionist.v8", True)
 
 
 def test_only_the_first_end_counts(conn: psycopg.Connection[Any]) -> None:

@@ -20,14 +20,18 @@ Choices (plan docs/plans/phase-2-voice-over-webrtc.md, design doc §5):
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from functools import cache
 from pathlib import Path
 from typing import Any
 
-from livekit.agents import TurnHandlingOptions, inference
+from livekit.agents import TurnHandlingOptions, inference, stt, tts
 from livekit.plugins import deepgram
 
 from agent.config import Settings
+from agent.speech import Language
+
+LanguageModels = Callable[[Language], tuple[stt.STT[Any], tts.TTS[Any]]]
 
 KEYTERMS_FILE = Path(__file__).with_name("keyterms.json")
 
@@ -49,12 +53,14 @@ def _deepgram_key(settings: Settings) -> str:
     return settings.deepgram_api_key.get_secret_value()
 
 
-def build_stt(settings: Settings) -> deepgram.STT:
+def build_stt(settings: Settings, language: Language = "en") -> deepgram.STT:
+    arabic = language == "ar"
     return deepgram.STT(
         model=settings.deepgram_stt_model,
-        language=settings.deepgram_stt_language,
+        language=settings.arabic_stt_language if arabic else settings.deepgram_stt_language,
         api_key=_deepgram_key(settings),
-        keyterm=keyterms(settings.clinic_external_id),
+        # The keyterms are English spellings (dentists, services, insurers).
+        keyterm=[] if arabic else keyterms(settings.clinic_external_id),
         smart_format=True,
         # "zero five six two..." -> "0562...". smart_format alone left live
         # transcripts as words (no_delay=True doesn't wait for the whole number),
@@ -66,12 +72,47 @@ def build_stt(settings: Settings) -> deepgram.STT:
     )
 
 
-def build_tts(settings: Settings) -> deepgram.TTS:
+def build_tts(settings: Settings, language: Language = "en") -> tts.TTS[Any]:
+    if language == "ar":
+        return build_arabic_tts(settings)
     return deepgram.TTS(
         model=settings.deepgram_tts_model,
         api_key=_deepgram_key(settings),
         mip_opt_out=True,
     )
+
+
+def arabic_available(settings: Settings) -> bool:
+    return bool(
+        settings.arabic_tts_model
+        and settings.livekit_api_key is not None
+        and settings.livekit_api_secret is not None
+    )
+
+
+def build_arabic_tts(settings: Settings) -> inference.TTS:
+    if not arabic_available(settings):
+        raise VoiceNotConfigured("Arabic needs ARABIC_TTS_MODEL and LIVEKIT_API_KEY/SECRET")
+    if settings.livekit_api_key is None or settings.livekit_api_secret is None:  # for mypy
+        raise VoiceNotConfigured("Arabic needs LIVEKIT_API_KEY/SECRET")
+    return inference.TTS(
+        model=settings.arabic_tts_model,
+        voice=settings.arabic_tts_voice,
+        language=settings.arabic_tts_language,
+        api_key=settings.livekit_api_key.get_secret_value(),
+        api_secret=settings.livekit_api_secret.get_secret_value(),
+    )
+
+
+def language_models(settings: Settings) -> LanguageModels | None:
+    """What switch_language calls: fresh ears and voice for a language, or None (no Arabic)."""
+    if not arabic_available(settings):
+        return None
+
+    def models(language: Language) -> tuple[stt.STT[Any], tts.TTS[Any]]:
+        return build_stt(settings, language), build_tts(settings, language)
+
+    return models
 
 
 def turn_handling() -> TurnHandlingOptions:

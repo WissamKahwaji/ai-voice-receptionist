@@ -412,3 +412,77 @@ async def test_a_foreign_callback_number_said_by_the_caller_is_kept() -> None:
     convo.caller_says("I'm abroad, my number is +44 7700 900123")
     await agent.take_message(convo, "wants a person", "wants a person", "+447700900123")
     assert transport.calls[-1][1]["p_callback_number"] == "+447700900123"
+
+
+@pytest.mark.parametrize(
+    ("said", "expected"),
+    [
+        ("رقمي ٠٥٠ ١٢٣ ٤٥٦٧", "0501234567"),  # Arabic-Indic digits
+        ("صفر خمسة صفر، واحد اثنين ثلاثة، أربعة خمسة ستة سبعة", "0501234567"),
+        ("صفر خمسين واحد اثنين ثلاثة اربعه خمسه سته سبعه", "0501234567"),  # "zero fifty"
+        ("صِفْر خمسة خمسة دبل واحد", "05511"),  # diacritics, "double"
+        ("صفر خمسة وخمسة", "055"),  # "and five"
+        ("oh five oh ١٢٣", "050123"),  # mixed
+    ],
+)
+def test_arabic_digits_and_number_words(said: str, expected: str) -> None:
+    from agent.receptionist import _digits_spoken
+
+    assert _digits_spoken(said) == expected
+
+
+async def test_an_arabic_caller_can_book_with_their_number() -> None:
+    agent, transport, convo = _setup(
+        {"find_available_slots": SLOTS_ANSWER, "book_appointment": {"result": "BOOKED"}}
+    )
+    await _offer_slot(agent, convo)
+    convo.caller_says("رقم جوالي صفر خمسة صفر، واحد اثنين ثلاثة، أربعة خمسة ستة سبعة")
+    out = json.loads(
+        await agent.book_appointment(convo, SLOT["slot_id"], "سارة علي", "٠٥٠١٢٣٤٥٦٧", "1990-05-17")
+    )
+    assert out["read_back"]["mobile"] == "0501234567"
+    # An Arabic read-back with Arabic digits still counts as having said the number.
+    convo.agent_says("موعدك يوم الأربعاء، ورقم جوالك ٠٥٠ ١٢٣ ٤٥٦٧. صح؟")
+    convo.caller_says("ايوه صح")
+    await agent.confirm_pending_action(convo)
+    assert transport.calls[-1][0] == "book_appointment"
+    assert transport.calls[-1][1]["p_patient_phone"] == "+971501234567"
+
+
+async def test_switching_to_arabic_changes_the_ears_and_the_voice() -> None:
+    asked: list[str] = []
+    ears, voice = object(), object()
+
+    def models(language: str) -> Any:
+        asked.append(language)
+        return ears, voice
+
+    agent = Receptionist(
+        ClinicAPI(FakeTransport({}), "DXB-DC-0001"), "x", greet=False, language_models=models
+    )
+    convo = Conversation(CallState(call_id="call-1"))
+    assert (await agent.switch_language(convo, "ar"))["status"] == "SWITCHED"
+    assert convo.userdata.language == "ar"
+    assert asked == ["ar"]
+    assert agent.stt is ears and agent.tts is voice  # stored for the running pipeline
+    assert (await agent.switch_language(convo, "ar"))["status"] == "ALREADY"
+    assert asked == ["ar"]
+
+
+async def test_a_text_only_session_switches_language_without_new_models() -> None:
+    agent = Receptionist(
+        ClinicAPI(FakeTransport({}), "DXB-DC-0001"),
+        "x",
+        greet=False,
+        language_models=lambda _: None,
+    )
+    convo = Conversation(CallState(call_id="call-1"))
+    await agent.switch_language(convo, "ar")
+    assert convo.userdata.language == "ar"
+
+
+async def test_a_line_without_arabic_says_so_and_stays_in_english() -> None:
+    agent, _, convo = _setup({})
+    with pytest.raises(ToolError, match="Arabic is not available"):
+        await agent.switch_language(convo, "ar")
+    assert convo.userdata.language == "en"
