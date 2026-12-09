@@ -31,7 +31,7 @@ from livekit.agents.llm import ChatMessage
 from agent.clinic_api import build_clinic_api
 from agent.config import get_settings
 from agent.llm import build_llm
-from agent.receptionist import CallState, Receptionist, start_call
+from agent.receptionist import GREETING_TOOL_CHOICE, CallState, Receptionist, start_call
 
 DIM, BOLD, RESET = "\033[2m", "\033[1m", "\033[0m"
 
@@ -66,7 +66,9 @@ async def chat(*, quiet: bool) -> None:
     ):
         _print_events(session, quiet=quiet)
         await session.start(Receptionist(api, instructions, greet=False))
-        await session.generate_reply()  # the greeting; awaiting it waits until it's done
+        await session.generate_reply(
+            tool_choice=GREETING_TOOL_CHOICE
+        )  # the greeting; awaiting it waits until it's done
         while True:
             try:
                 text = await asyncio.to_thread(input, "you> ")

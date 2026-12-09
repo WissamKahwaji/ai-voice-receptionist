@@ -26,7 +26,7 @@ import logging
 import uuid
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from typing import Any, Literal
+from typing import Any, Final, Literal
 from zoneinfo import ZoneInfo
 
 from livekit.agents import Agent, AgentSession, RunContext, ToolError, function_tool
@@ -51,6 +51,11 @@ InfoTopic = Literal[
     "privacy",
     "complaints",
 ]
+# The greeting needs no tools. Without this the model sometimes "looks around"
+# first (e.g. calls list_services), which costs a whole extra request before
+# the caller hears anything.
+GREETING_TOOL_CHOICE: Final = "none"
+
 ServiceCategory = Literal[
     "Diagnostics",
     "Preventive",
@@ -192,7 +197,7 @@ class Receptionist(Agent):
 
     async def on_enter(self) -> None:
         if self._greet:
-            self.session.generate_reply()
+            self.session.generate_reply(tool_choice=GREETING_TOOL_CHOICE)
 
     # ---- facts -------------------------------------------------------------
 
