@@ -34,8 +34,9 @@ DUBAI = ZoneInfo("Asia/Dubai")
 class Call:
     """Just enough of a RunContext for the tools, plus the history the model sees."""
 
-    def __init__(self) -> None:
-        self.userdata = CallState(call_id=None, caller_number="+971501234567")
+    def __init__(self, caller_number: str = "+971501234567") -> None:
+        self.userdata = CallState(call_id=None, caller_number=caller_number)
+        self.result: dict[str, Any] = {}
         self.items: list[Any] = []
         self.session = SimpleNamespace(history=SimpleNamespace(items=self.items))
         self.history: list[str] = []
@@ -68,8 +69,13 @@ class Call:
         return json.loads(out)
 
 
-async def booking_call(agent: Receptionist) -> Call:
-    c = Call()
+async def booking_call(
+    agent: Receptionist, name: str = "Sara Ali", mobile: str = "050 123 4567"
+) -> Call:
+    """A caller books the first free check-up three days from now (evals/load_test.py
+    runs five of these at once)."""
+    first_name = name.split()[0]
+    c = Call("+971" + mobile.replace(" ", "")[1:])
     c.caller("Hi, I'd like to book a check-up and cleaning please.")
     await c.tool("list_services", agent.list_services(c))
     day = datetime.now(DUBAI).date() + timedelta(days=3)
@@ -88,24 +94,25 @@ async def booking_call(agent: Receptionist) -> Call:
     )
     c.caller("The first one is fine.")
     c.agent("Great. What's the patient's full name?")
-    c.caller("Sara Ali.")
+    c.caller(f"{name}.")
     c.agent(
-        "Thank you, Sara. Which mobile number should we use? Is it the one you're calling from?"
+        f"Thank you, {first_name}. Which mobile number should we use? "
+        "Is it the one you're calling from?"
     )
-    c.caller("Yes, 050 123 4567.")
-    c.agent("And Sara's date of birth?")
+    c.caller(f"Yes, {mobile}.")
+    c.agent(f"And {first_name}'s date of birth?")
     c.caller("17 May 1990.")
     await c.tool(
         "book_appointment",
-        agent.book_appointment(c, first["slot_id"], "Sara Ali", "050 123 4567", "1990-05-17"),
+        agent.book_appointment(c, first["slot_id"], name, mobile, "1990-05-17"),
         slot_id=first["slot_id"],
     )
-    c.agent("Sara Ali, check-up, at that time, mobile 050 123 4567. Shall I book it?")
+    c.agent(f"{name}, check-up, at that time, mobile {mobile}. Shall I book it?")
     c.caller("Yes please.")
-    await c.tool("confirm_pending_action", agent.confirm_pending_action(c))
+    c.result = await c.tool("confirm_pending_action", agent.confirm_pending_action(c))
     c.agent("You're booked. We'll see you then. Anything else?")
     c.caller("No, thank you. Bye.")
-    c.agent("Goodbye, Sara!")
+    c.agent(f"Goodbye, {first_name}!")
     return c
 
 

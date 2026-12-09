@@ -1,6 +1,6 @@
 # Short names for the commands you run every day. `make help` lists them.
 # Each target is one line, so you can always see (and learn) the real command.
-.PHONY: help install check fmt lint typecheck test test-db test-agent chat voice keyterms simulate testdb testdb-stop keys seed-check seed db-push kb-check kb-check-quiet ingest-kb eval-retrieval eval-suite eval-report calls-report token-budget
+.PHONY: help install check fmt lint typecheck test test-db test-agent chat voice keyterms simulate testdb testdb-stop keys seed-check seed db-push kb-check kb-check-quiet ingest-kb eval-retrieval eval-suite eval-report calls-report token-budget load-test
 
 help:            ## list commands
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -56,6 +56,9 @@ eval-report:     ## launch-threshold table from finished runs: make eval-report 
 
 token-budget:    ## what the model reads per reply: prompt vs tools vs history (make testdb first; no AI calls)
 	TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:54329/app uv run python -m evals.token_budget
+
+load-test:       ## 5 callers book the same time at once through the real tools (make testdb first; no AI calls)
+	TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:54329/app uv run python -m evals.load_test
 
 calls-report:    ## recent real calls: channel, outcome, reply latency, cost (read-only)
 	uv run python -m evals.calls_report
