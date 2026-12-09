@@ -516,3 +516,26 @@ async def test_a_saved_message_alerts_staff_and_a_refused_one_does_not() -> None
     await agent.take_message(convo, "swelling", "Swollen face", "0542451874")
     assert len(spy.alerts) == 1  # nothing saved, nothing announced
     assert convo.userdata.completed == ["message"]
+
+
+async def test_the_price_list_is_a_compact_table_by_category() -> None:
+    service = {
+        "code": "SV-052",
+        "name": "Composite bonding",
+        "category": "Cosmetic",
+        "price_unit": "per tooth",
+        "duration_min": 60,
+        "price_min_aed": 900.0,
+        "price_max_aed": 1400.0,
+        "bookable_by_phone": False,
+    }
+    fixed = {**service, "code": "SV-050", "price_min_aed": 1800.0, "price_max_aed": 1800.0}
+    agent, _, convo = _setup({"list_services": {"services": [service, fixed]}})
+    out = json.loads(await agent.list_services(convo))
+    assert out["columns"] == ["code", "name", "AED", "per", "minutes", "book_by_phone"]
+    assert out["services"]["Cosmetic"] == [
+        ["SV-052", "Composite bonding", "900-1400", "per tooth", 60, "no"],
+        ["SV-050", "Composite bonding", "1800", "per tooth", 60, "no"],
+    ]
+    agent, _, convo = _setup({"list_services": {"error": "UNKNOWN_CATEGORY"}})
+    assert json.loads(await agent.list_services(convo)) == {"error": "UNKNOWN_CATEGORY"}

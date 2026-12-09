@@ -161,6 +161,38 @@ def _json(data: Any) -> str:
     return json.dumps(strip(data), ensure_ascii=False, separators=(",", ":"))
 
 
+def _price_table(res: dict[str, Any]) -> dict[str, Any]:
+    """The price list as a table: column names once, not once per service.
+
+    The list stays in the conversation for the rest of the call, so its size is
+    paid on every later reply (Phase 6, D8: 4,800 characters became about 2,300).
+    Prices read "900-1400" for a range and "1800" for a fixed price.
+    """
+    if "services" not in res:
+        return res  # an error: pass it through
+
+    def aed(low: float, high: float) -> str:
+        low_s, high_s = f"{low:g}", f"{high:g}"
+        return low_s if low_s == high_s else f"{low_s}-{high_s}"
+
+    by_category: dict[str, list[list[Any]]] = {}
+    for sv in res["services"]:
+        by_category.setdefault(sv["category"], []).append(
+            [
+                sv["code"],
+                sv["name"],
+                aed(sv["price_min_aed"], sv["price_max_aed"]),
+                sv["price_unit"],
+                sv["duration_min"],
+                "yes" if sv["bookable_by_phone"] else "no",
+            ]
+        )
+    return {
+        "columns": ["code", "name", "AED", "per", "minutes", "book_by_phone"],
+        "services": by_category,
+    }
+
+
 def _parse_date(value: str, name: str) -> date:
     try:
         return date.fromisoformat(value.strip())
@@ -577,7 +609,7 @@ class Receptionist(Agent):
         Args:
             category: Narrow the list to one category when you know it.
         """
-        return _json(await _api(self._clinic.list_services(category)))
+        return _json(_price_table(await _api(self._clinic.list_services(category))))
 
     @function_tool
     async def search_knowledge_base(self, context: RunContext[CallState], question: str) -> str:
