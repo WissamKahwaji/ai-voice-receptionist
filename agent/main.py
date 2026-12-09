@@ -35,7 +35,9 @@ from agent.config import Settings, get_settings
 from agent.costs import latency_summary, summarize
 from agent.embeddings import build_embedder
 from agent.handoff import build_transfer_tool
+from agent.limits import TOO_MANY_CALLS, CallGuard
 from agent.llm import build_llm
+from agent.notify import build_notifier
 from agent.receptionist import CallState, Receptionist, call_outcome, start_call
 from agent.simulation_grading import grade_final_state
 from agent.speech import Language
@@ -103,14 +105,28 @@ async def entrypoint(ctx: JobContext) -> None:
         ctx.add_shutdown_callback(embedder.aclose)
     ctx.add_shutdown_callback(transport.aclose)
     transfer = build_transfer_tool(settings)
+    # A simulated caller's message must never email the real front desk.
+    notifier = None if sim else build_notifier(settings)
+    if notifier is not None:
+        ctx.add_shutdown_callback(notifier.aclose)  # lets an alert in flight finish
     receptionist = Receptionist(
         api,
         instructions,
+        greet=not state.over_limit,
         embedder=embedder,
         extra_tools=[transfer] if transfer else None,
         language_models=_language_models(settings, sim),
+        notifier=notifier,
     )
     await session.start(agent=receptionist, room=ctx.room)
+    if sim is not None:
+        return  # simulated callers pace themselves; limits would only add noise
+    guard = CallGuard(session, hang_up=ctx.delete_room, language=lambda: state.language)
+    ctx.add_shutdown_callback(guard.aclose)
+    if state.over_limit:
+        await guard.end("too many calls", TOO_MANY_CALLS)
+    else:
+        guard.start()
 
 
 def _language_models(

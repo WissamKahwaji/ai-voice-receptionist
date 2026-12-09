@@ -29,6 +29,7 @@ from livekit.agents import TurnHandlingOptions, inference, stt, tts
 from livekit.plugins import deepgram
 
 from agent.config import Settings
+from agent.limits import AWAY_SECONDS
 from agent.speech import Language
 
 LanguageModels = Callable[[Language], tuple[stt.STT[Any], tts.TTS[Any]]]
@@ -140,4 +141,6 @@ def voice_session_kwargs(settings: Settings) -> dict[str, Any]:
         "stt": build_stt(settings),
         "tts": build_tts(settings),
         "turn_handling": turn_handling(),
+        # After this much silence the caller counts as "away" (agent/limits.py).
+        "user_away_timeout": AWAY_SECONDS,
     }

@@ -47,6 +47,7 @@ from livekit.agents import (
 from agent import prompts
 from agent.clinic_api import ClinicAPI, ClinicAPIError, ClinicAPIUnavailable
 from agent.embeddings import Embedder, EmbeddingError
+from agent.notify import StaffAlert, StaffNotifier
 from agent.speech import Language, speakable
 
 logger = logging.getLogger("receptionist")
@@ -125,6 +126,8 @@ class CallState:
     # The language the call is in: what speech recognition listens for and which voice
     # speaks. Changed only by switch_language, so code always knows (Phase 6).
     language: Language = "en"
+    # This caller ID already made 5 calls in the last hour: say so and hang up.
+    over_limit: bool = False
 
 
 _DONE = {"book": "booked", "reschedule": "rescheduled", "cancel": "cancelled"}
@@ -480,6 +483,7 @@ class Receptionist(Agent):
         extra_tools: list[Any] | None = None,
         language_models: Callable[[Language], tuple[stt.STT[Any], tts.TTS[Any]] | None]
         | None = None,
+        notifier: StaffNotifier | None = None,
     ) -> None:
         # extra_tools: tools that exist only when configured (transfer_to_staff).
         super().__init__(instructions=instructions, tools=extra_tools or [])
@@ -487,6 +491,7 @@ class Receptionist(Agent):
         self._greet = greet
         self._embedder = embedder  # None: the knowledge base is searched by keywords only
         self._language_models = language_models  # None: English only on this line
+        self._notifier = notifier  # None: messages are saved but nobody is emailed
         self._built: dict[Language, tuple[stt.STT[Any], tts.TTS[Any]] | None] = {}
 
     async def on_enter(self) -> None:
@@ -902,7 +907,21 @@ class Receptionist(Agent):
                 call_id=context.userdata.call_id,
             )
         )
+        if not res.get("ticket"):
+            return _json(res)  # e.g. INVALID_PHONE: nothing was saved, nothing to announce
         context.userdata.completed.append("message")
+        if self._notifier is not None:
+            self._notifier.send_soon(
+                StaffAlert(
+                    ticket=str(res["ticket"]),
+                    kind="emergency" if urgent else "message",
+                    reason=reason,
+                    summary=summary,
+                    callback_number=callback,
+                    clinic_name=context.userdata.clinic_name,
+                    created_at=datetime.now(ZoneInfo("Asia/Dubai")),
+                )
+            )
         return _json(res)
 
 
@@ -929,7 +948,7 @@ async def start_call(
         context = await api.get_call_context()
         state.clinic_name = context["clinic_name"]
         # The call record gets the hash, never the number (agent/telephony.py).
-        state.call_id = await api.start_call(channel, caller_hash, room)
+        state.call_id, state.over_limit = await api.start_call(channel, caller_hash, room)
     except ClinicAPIError as exc:
         logger.error("call starting without clinic context: %s", exc)
     instructions = prompts.render(prompt_values(context, caller_number))

@@ -486,3 +486,33 @@ async def test_a_line_without_arabic_says_so_and_stays_in_english() -> None:
     with pytest.raises(ToolError, match="Arabic is not available"):
         await agent.switch_language(convo, "ar")
     assert convo.userdata.language == "en"
+
+
+async def test_a_saved_message_alerts_staff_and_a_refused_one_does_not() -> None:
+    class Spy:
+        def __init__(self) -> None:
+            self.alerts: list[Any] = []
+
+        def send_soon(self, alert: Any) -> None:
+            self.alerts.append(alert)
+
+    spy = Spy()
+    transport = FakeTransport({"take_message": {"result": "MESSAGE_RECORDED", "ticket": "T1"}})
+    agent = Receptionist(
+        ClinicAPI(transport, "DXB-DC-0001"),
+        "x",
+        greet=False,
+        notifier=spy,
+    )
+    convo = Conversation(CallState(call_id="call-1"))
+    convo.caller_says("call me on 054 245 1874, it's urgent, my face is swollen")
+    await agent.take_message(convo, "swelling", "Swollen face", "0542451874", urgent=True)
+    assert [(a.ticket, a.kind, a.callback_number) for a in spy.alerts] == [
+        ("T1", "emergency", "+971542451874")
+    ]
+    assert convo.userdata.completed == ["message"]
+
+    transport.answers["take_message"] = {"error": "INVALID_PHONE"}
+    await agent.take_message(convo, "swelling", "Swollen face", "0542451874")
+    assert len(spy.alerts) == 1  # nothing saved, nothing announced
+    assert convo.userdata.completed == ["message"]

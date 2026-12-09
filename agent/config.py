@@ -76,6 +76,12 @@ class Settings(BaseSettings):
     # The database stores 768 numbers per passage: a model change needs a re-ingest.
     embedding_model: str = "gemini-embedding-001"
 
+    # --- Staff alerts (Phase 6): email when a caller leaves a message ----------
+    # Resend free tier. Without a verified domain, the recipient must be the
+    # Resend account's own email. Both empty = no alerts (messages still saved).
+    resend_api_key: SecretStr | None = None
+    staff_alert_email: str | None = None
+
     # --- Supabase (Postgres + Clinic API) ------------------------------------
     supabase_url: AnyHttpUrl | None = None
     supabase_secret_key: SecretStr | None = None  # sb_secret_... server-side only

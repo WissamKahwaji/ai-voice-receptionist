@@ -232,7 +232,9 @@ class ClinicAPI:
 
     async def start_call(
         self, channel: str, caller_number: str | None = None, room: str | None = None
-    ) -> str:
+    ) -> tuple[str, bool]:
+        """(call_id, over_limit): over_limit when this caller ID already started 5
+        calls in the last hour (migration 20261211000000)."""
         params = {
             "p_clinic": self.clinic,
             "p_channel": channel,
@@ -240,7 +242,7 @@ class ClinicAPI:
             "p_room": room,
         }
         result = await self._t.call("start_call", params, retry=False)
-        return str(result["call_id"])
+        return str(result["call_id"]), bool(result.get("over_limit", False))
 
     async def end_call(
         self,
